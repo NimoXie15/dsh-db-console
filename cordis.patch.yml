@@ -1,0 +1,6 @@
+# dsh-db-console 作为 bundle 的挂载行：DSH 在 profile 的 dsh.profile.bundles
+# 里看到本包后加载这份 patch 并插入该行（host 半区），
+# 再按 package.json 的 dsh.client 声明把浏览器半区服务到 /plugins/@nimoxie/dsh-db-console/client.js。
+- insert:
+    - id: db-console
+      name: "@nimoxie/dsh-db-console"

@@ -1,0 +1,45 @@
+{
+  "name": "@nimoxie/dsh-db-console",
+  "version": "0.1.0",
+  "description": "DSH 侧边栏数据库控制台：Oracle / PostgreSQL / MySQL / MariaDB / 达梦 与 HTTP 通道，连接管理、SQL 控制台与可控写操作",
+  "license": "MIT",
+  "author": "nimoxie",
+  "keywords": ["dsh", "dsh-plugin", "database", "sql", "oracle", "mysql", "postgresql", "dameng"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nimoxie/dsh-db-console.git"
+  },
+  "homepage": "https://github.com/nimoxie/dsh-db-console#readme",
+  "files": [
+    "lib/",
+    "client/",
+    "scripts/",
+    "cordis.patch.yml",
+    "README.md",
+    "DEVELOPMENT.md"
+  ],
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client/client.js",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.4"
+  }
+}
