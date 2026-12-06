@@ -56,13 +56,15 @@ ctx.slots.inject('sidebar.right.pane.tab.title', () =>
 - 用 `MutationObserver` 监听 `<html>` 的 class/style，宿主切主题时同步；
 - `data-dbc-theme` 同时设置 `color-scheme`，让原生控件（`<select>` 展开项、滚动条）跟着走——**不要给 select 写死白底黑字**，那是最初的坑。
 
-## 写闸门（三层）
+## 写闸门（四层）
 
-1. `classify(sql)`（`lib/index.js`）把语句分 `read / ddl / dml / other`。它先剥前导注释，再处理真正的绕过点：PG 可写 CTE、`SELECT ... FOR UPDATE`、`EXPLAIN ANALYZE`。
+0. **应急总闸**：`settings.writePolicy`（`read` | `confirm` | `write`，**默认 `write` = 跟随连接**）。`effectiveMode()` 把它和连接模式取交集——只收紧不放宽；`read` 时 `executeRequest` 返回 `WRITE_DISABLED` 并记 `execute-blocked` 审计。给「临时全站锁死」用，日常权限由每条连接自己的 `mode` 决定（新建默认 `ro`）。
+
+1. `classify(sql)`（`lib/index.js`）把语句分 `read / ddl / dml / other`。**数据库账号不一定有只读权限兜底，所以这里宁可误判成写**：先剥前导注释，再拦多语句（`SELECT 1; DELETE ...`，psycopg 会一次执行完）、MySQL 可执行注释（`/*!`）、带副作用的读（`INTO OUTFILE` / `LOAD_FILE` / `pg_read_file` / `COPY ... PROGRAM`），最后处理 PG 可写 CTE、`SELECT ... FOR UPDATE`、`EXPLAIN ANALYZE`。内部函数通过 `export const __sqlGuard` 暴露，配套自测用例。
 2. `executeRequest` 按连接模式放行：`ro` 直接拒绝；`confirm` 依赖 `tools/pre-execute` 闸门（在对话里问用户，模型拿不到凭据，闸门自身出错时 fail-closed）。
-3. `scripts/db_run.py` 兜底：查询通道拒绝写语句前缀，写入通道要求非空 `confirm`。
+3. `scripts/db_run.py` 是**独立第二道**（不依赖宿主判对）：`assert_query_only()` 重做一遍多语句 / 可执行注释 / 副作用读 / 写前缀检查；连上库之后再用 `apply_read_only()` 给会话加只读事务（Oracle/达梦 `SET TRANSACTION READ ONLY`、PG `SET SESSION CHARACTERISTICS ...`、MySQL `SET SESSION TRANSACTION READ ONLY`）——**即使 SQL 判错，数据库也会拒绝写入**。写入通道要求非空 `confirm`。
 
-**已知缺口**：`db_run.py` 的只读判定用「首个单词」前缀，`BEGIN ... END;` 或 `/*注释*/DELETE` 能骗过它。宿主层的 `classify` 已经覆盖这两种写法，所以它只影响**独立 CLI 直调**（`python conn.py --sql`）。要补就补在 `_first_word` 的注释剥离上。
+**残余风险**：`rw` 档是「直接执行、不弹审批」，误用就是真写——写完记得收回 `ro`。只读事务那条在老版本数据库上可能不支持（`apply_read_only` 会往 stderr 打一行然后继续），这时只剩前置检查。另外插件只约束「经它发起的语句」：直接 `python connections/<id>.py --sql` 虽然也走同一套 `assert_query_only`，但连接脚本本身可被任意本机进程调用。要补就补在 `_first_word` 的注释剥离上。
 
 ## 新增一个库种
 

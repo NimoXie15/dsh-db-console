@@ -247,11 +247,8 @@
         '--dbc-separator:rgba(120,120,128,.24);',
         '--dbc-seg-active:rgba(255,255,255,.14);',
         '--dbc-text-secondary:rgba(235,235,245,.72);',
-        '--dbc-tab-fg:rgba(235,235,245,.88);',
-        '--dbc-tab-fg-hover:#fff;',
         '--dbc-danger:#ff453a;--dbc-success:#30d158;--dbc-warning:#ffd60a;',
         '--dbc-th-bg:rgba(30,30,32,.72);',
-        '--dbc-tabs-bg:rgba(30,30,32,.96);',
         '--dbc-radius-card:12px;--dbc-radius-ctrl:8px;--dbc-radius-pill:6px;',
         '--dbc-ease:cubic-bezier(.25,.1,.25,1);',
         '--dbc-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;',
@@ -267,11 +264,9 @@
         '--dbc-separator:rgba(60,60,67,.16);',
         '--dbc-seg-active:rgba(255,255,255,.92);',
         '--dbc-text-secondary:rgba(60,60,67,.66);',
-        '--dbc-tab-fg:rgba(60,60,67,.72);',
-        '--dbc-tab-fg-hover:rgba(60,60,67,.95);',
         '--dbc-danger:#d70015;--dbc-success:#248a3d;--dbc-warning:#b25000;',
         '--dbc-th-bg:rgba(255,255,255,.86);',
-        '--dbc-tabs-bg:rgba(255,255,255,.72);}',
+        '}',
         // 页签条对齐 DSH 自己的页签（对话/轨迹/上下文）：
         //   DSH 没有把界面色暴露成 CSS 变量（扫遍 asar 只有 --dsh-boot-* / --dsh-scrollbar-*），
         //   所以这里用 color:inherit + opacity —— 直接继承宿主文字色，深浅主题自动一致。
@@ -295,6 +290,9 @@
         // 卡片 / 行
         '.dbc-card{background:var(--dbc-surface);border:none;border-radius:var(--dbc-radius-card);padding:12px;display:flex;flex-direction:column;gap:8px;}',
         '.dbc-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}',
+        // 连接表单：两列等宽网格，所有控件同宽（flex 下 select 会按内容收缩，宽度永远对不齐）
+        '.dbc-formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;}',
+        '.dbc-formgrid>*{min-width:0;width:100%;box-sizing:border-box;}',
         '.dbc-spread{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;}',
         '.dbc-muted{color:var(--dbc-text-secondary);}',
         '.dbc-mono{font-family:var(--dbc-mono);font-size:12px;}',
@@ -311,8 +309,18 @@
         '.dbc-select,.dbc-input,.dbc-textarea{background:var(--dbc-surface-strong);border:none;color:inherit;',
         'border-radius:var(--dbc-radius-ctrl);padding:5px 10px;font-size:13px;font-family:inherit;}',
         '.dbc-select,.dbc-input{max-width:100%;}',
-        // 下拉框不再写死白底：根节点的 color-scheme 会让原生控件跟着主题走
-        '.dbc-select{-webkit-appearance:auto;appearance:auto;cursor:pointer;}',
+        // 下拉框不再写死白底：根节点的 color-scheme 管滚动条一类，但**弹层不跟**——
+        // Electron/Windows 下原生 option 仍按系统浅色渲染（浅灰底 + 浅色字，看不清）。
+        // 所以给 option 显式上色，按 data-dbc-theme 分深浅两套。
+        '.dbc-select{-webkit-appearance:auto;appearance:auto;cursor:pointer;color-scheme:inherit;}',
+        '.dbc-reqbox{position:relative;display:block;min-width:0;width:100%;}',
+        '.dbc-reqbox>.dbc-reqstar{position:absolute;left:9px;top:50%;transform:translateY(-50%);',
+        'color:#ff453a;font-size:11px;line-height:1;pointer-events:none;}',
+        '.dbc-reqbox>.dbc-input{padding-left:22px;width:100%;box-sizing:border-box;}',
+        '.dbc-input:disabled{opacity:.6;cursor:not-allowed;background:transparent;border:1px dashed var(--dbc-separator);}',
+        '.dbc-select option,.dbc-select optgroup{background-color:#1f1f22;color:#ececf0;}',
+        '.dbc-root[data-dbc-theme=light] .dbc-select option,',
+        '.dbc-root[data-dbc-theme=light] .dbc-select optgroup{background-color:#fff;color:#1c1c1e;}',
         '.dbc-input.sm{padding:4px 8px;font-size:12px;}',
         '.dbc-textarea{font-family:var(--dbc-mono);font-size:12px;line-height:1.5;min-height:120px;resize:vertical;width:100%;box-sizing:border-box;}',
         // 表单高级区（DSN / Instant Client）
@@ -383,7 +391,12 @@
         '.dbc-errtext{flex:1 1 auto;min-width:0;text-align:left;}',
         '.dbc-errtoggle{flex:none;font-size:11px;opacity:.75;text-decoration:underline;white-space:nowrap;}',
         '.dbc-errfull{margin:6px 0 0;white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:240px;overflow:auto;}',
-        '.dbc-notice{border-radius:var(--dbc-radius-ctrl);padding:8px 10px;font-size:12px;white-space:pre-wrap;word-break:break-all;}',
+        '.dbc-notice{border-radius:var(--dbc-radius-ctrl);padding:8px 10px;font-size:12px;white-space:pre-wrap;word-break:break-all;',
+        'display:flex;gap:8px;align-items:flex-start;}',
+        '.dbc-notice-text{flex:1 1 auto;min-width:0;}',
+        '.dbc-notice-x{flex:none;border:none;background:transparent;color:inherit;cursor:pointer;opacity:.65;',
+        'font-size:12px;line-height:1;padding:2px 4px;border-radius:4px;}',
+        '.dbc-notice-x:hover{opacity:1;background:rgba(120,120,128,.2);}',
         '.dbc-notice.info{background:var(--dbc-surface);color:var(--dbc-text-secondary);}',
         '.dbc-notice.ok{background:rgba(48,209,88,.16);color:var(--dbc-success);}',
         '.dbc-notice.error{background:rgba(255,69,58,.14);color:var(--dbc-danger);}',
@@ -462,6 +475,12 @@
         '.dbc-confirmtext span{color:var(--dbc-text-secondary);line-height:1.5;overflow-wrap:anywhere;}',
         '.dbc-confirmactions{display:flex;gap:6px;flex:none;}',
         '.dbc-toolbar .dbc-iconbtn.on{background:var(--dbc-surface-strong);border-radius:var(--dbc-radius-pill);}',
+        // 测试连接按钮：转圈 + 结果图标（✓ / ✗），编辑用的铅笔镜像一下（默认朝向反直觉）
+        '.dbc-spin{animation:dbc-spin .9s linear infinite;transform-origin:50% 50%;}',
+        '@keyframes dbc-spin{to{transform:rotate(360deg)}}',
+        '.dbc-flip{display:inline-block;transform:scaleX(-1);}',
+        '.dbc-iconbtn.ok{color:var(--dbc-success);}',
+        '.dbc-iconbtn.fail{color:var(--dbc-danger);}',
         '.dbc-treehead{font-size:11px;color:var(--dbc-text-secondary);padding:0 2px;}',
         '.dbc-tree{position:relative;padding:4px 0;user-select:none;background:transparent;border-radius:0;overflow:visible;}',
         // 一个节点 = 一行 + 子节点块；竖线画在行上，最后一行不画竖线（经典树的关键）
@@ -498,10 +517,9 @@
         '.dbc-ticon.http{color:#b07fd8;}',
         '.dbc-tlabel{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;}',
         '.dbc-tspacer{flex:1 1 auto;min-width:6px;}',
-        // 连接行上的三档权限开关（当前唯一的权限控制）
+        // 连接行上的权限标签：只读展示，改权限走编辑表单
         '.dbc-tmode{flex:none;font-family:var(--dbc-mono);font-size:10px;line-height:15px;padding:0 6px;border:none;',
-        'border-radius:var(--dbc-radius-pill);background:var(--dbc-surface-strong);color:var(--dbc-text-secondary);cursor:pointer;}',
-        '.dbc-tmode:hover{filter:brightness(1.3);}',
+        'border-radius:var(--dbc-radius-pill);background:var(--dbc-surface-strong);color:var(--dbc-text-secondary);cursor:default;}',
         // 可点的权限模式标签（点一下循环切换）
         '.dbc-badge-btn{cursor:pointer;border:none;font-family:inherit;font-size:inherit;}',
         '.dbc-badge-btn:hover{filter:brightness(1.25);}',
@@ -545,6 +563,8 @@
         '.dbc-tcount{flex:none;font-family:var(--dbc-mono);font-size:10px;color:var(--dbc-text-secondary);opacity:.75;margin-left:4px;}',
         '.dbc-tacts{flex:none;display:flex;gap:1px;opacity:0;transition:opacity .12s var(--dbc-ease);}',
         '.dbc-trow:hover .dbc-tacts{opacity:1;}',
+        // 选中的行常驻显示右侧按钮：否则「选中」除了变色没有任何作用
+        '.dbc-trow.active .dbc-tacts{opacity:1;}',
         '.dbc-iconbtn{border:none;background:transparent;color:inherit;cursor:pointer;border-radius:var(--dbc-radius-pill);',
         'padding:1px 5px;font-size:12px;line-height:1.35;font-family:inherit;}',
         '.dbc-iconbtn:hover{background:var(--dbc-surface-strong);}',
@@ -2341,7 +2361,10 @@
               callApi('/connections', undefined, workspace),
               callApi('/tree', undefined, workspace),
             ])
-            if (statusRes.ok) setStatus(statusRes)
+            if (statusRes.ok) {
+              setStatus(statusRes)
+              if (typeof statusRes.writePolicy === 'string') setWritePolicy(statusRes.writePolicy)
+            }
             if (treeRes.ok) setTree(treeRes)
             if (connRes.ok) {
               setConnections(connRes.connections)
@@ -2392,6 +2415,20 @@
          * **默认只读**：每次换连接都重置回只读，要写必须自己点一下切成可写。
          */
         const [sqlMode, setSqlMode] = useState('ro')
+        /** 插件级写入总闸（read / confirm / write），来自 /status，改完立刻写回 settings。 */
+        const [writePolicy, setWritePolicy] = useState('read')
+        const changeWritePolicy = useCallback(
+          async (next) => {
+            setWritePolicy(next)
+            try {
+              const res = await callApi('/settings', { writePolicy: next }, workspace)
+              if (res && res.ok && res.settings) setWritePolicy(res.settings.writePolicy ?? next)
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e))
+            }
+          },
+          [workspace],
+        )
         useEffect(() => {
           setSqlMode('ro')
         }, [attach])
@@ -2723,57 +2760,8 @@
           }
         }, [workspace])
 
-        /** 三档模式：ro 只读 / confirm 写需确认 / rw 可写。 */
-        const MODE_CYCLE = ['ro', 'confirm', 'rw']
-        const MODE_TEXT = { ro: 'ro 只读', confirm: 'confirm 写需确认', rw: 'rw 可写' }
-
-        const setMode = useCallback(async (id, next) => {
-          try {
-            const res = await callApi('/mode', { id, mode: next }, workspace)
-            if (res.ok) {
-              setConnections((prev) => prev.map((c) => (c.id === res.connection.id ? res.connection : c)))
-              setNotice(res.connection.name + ' 已切到 ' + res.connection.mode)
-              setError('')
-            } else {
-              setError(res.error ?? '切换失败')
-            }
-          } catch (e) {
-            setError(e instanceof Error ? e.message : String(e))
-          }
-        }, [workspace])
-
-        /**
-         * 切换连接的权限模式，三档循环：ro → confirm → rw → ro。
-         * 只有进入 rw（写也不再逐条确认）需要确认一次，另外两档直接生效。
-         */
-        /**
-         * 点模式标签就按 ro → confirm → rw → ro 循环切换，不再弹确认。
-         * （双击连接行的「快速收权到 ro」仍然保留。）
-         */
-        const toggleMode = useCallback(
-          (conn) => {
-            const cur = conn.mode ?? 'ro'
-            const next = MODE_CYCLE[(MODE_CYCLE.indexOf(cur) + 1) % MODE_CYCLE.length]
-            setMode(conn.id, next)
-          },
-          [setMode],
-        )
-
-        /**
-         * 双击连接行：直接把权限收回 ro（最严格的一档，写一律拒绝）。
-         * 这是「快速收权」的手势 —— 从 confirm / rw 回落不需要任何确认。
-         */
-        const resetModeToRo = useCallback(
-          (conn) => {
-            const current = conn.mode ?? 'ro'
-            if (current === 'ro') {
-              setNotice(conn.name + ' 已经是 ro（只读）')
-              return
-            }
-            setMode(conn.id, 'ro')
-          },
-          [setMode],
-        )
+        /** 权限标签用中文，不暴露内部代号（改权限走编辑表单，树上只展示）。 */
+        const MODE_TEXT = { ro: '只读', confirm: '需审批', rw: '读写' }
 
         /** 删掉这条连接的脚本（确认走面板内确认条，不依赖 window.confirm）。 */
         const removeConnection = useCallback(
@@ -3613,26 +3601,13 @@
         }
 
         /**
-         * 权限模式标签。传了 conn 就是**可点的**：点一下按 ro → confirm → rw → ro 循环，不弹确认。
-         * 只传 mode 时是静态标签（用在不需要交互的地方）。
+         * 权限模式标签：**只读展示**。
+         * 改权限只走「编辑连接」表单，避免误点把只读切成可写。
          */
-        const modeBadge = (mode, conn) => {
+        const modeBadge = (mode) => {
           const m = mode ?? 'ro'
           const cls = 'dbc-badge' + (m === 'ro' ? '' : ' ' + m)
-          if (!conn) return h('span', { className: cls }, MODE_TEXT[m] ?? m)
-          const nextLabel = MODE_TEXT[MODE_CYCLE[(MODE_CYCLE.indexOf(m) + 1) % MODE_CYCLE.length]] ?? ''
-          return h(
-            'button',
-            {
-              className: cls + ' dbc-badge-btn',
-              title: '当前 ' + m + '，点击切到 ' + nextLabel,
-              onClick: (e) => {
-                e.stopPropagation()
-                toggleMode(conn)
-              },
-            },
-            MODE_TEXT[m] ?? m,
-          )
+          return h('span', { className: cls, title: 'Agent 权限：' + (MODE_TEXT[m] ?? m) }, MODE_TEXT[m] ?? m)
         }
 
         /** 分组（含子分组）里的连接数。 */
@@ -3723,7 +3698,7 @@
         }
 
         // ── 连接表单：新建 / 编辑一条连接（面板唯一的编辑入口） ──
-        const emptyForm = () => ({ id: '', name: '', driver: 'oracle', host: '', port: '', service: '', user: '', password: '', url: '', serverId: '', dsn: '', thickLib: '' })
+        const emptyForm = () => ({ id: '', name: '', driver: 'oracle', host: '', port: '', service: '', user: '', password: '', url: '', serverId: '', dsn: '', thickLib: '', mode: 'ro' })
 
         const formOf = (conn) => {
           if (!conn) return emptyForm()
@@ -3740,7 +3715,43 @@
             serverId: conn.serverId ?? '',
             dsn: conn.dsn ?? '',
             thickLib: conn.thickLib ?? '',
+            mode: conn.mode ?? 'ro',
           }
+        }
+
+        /**
+         * 解析 tnsnames.ora：返回 [{ alias, descriptor }]。
+         * 规则与 Oracle 一致：`别名 = (DESCRIPTION=...) [= ...]`，括号可跨行，`#` 起注释。
+         * 解析失败（括号不配对）就当没读到，避免把半截描述符填进连接。
+         */
+        const parseTnsNames = (text) => {
+          const raw = String(text ?? '').replace(/^\uFEFF/, '')
+          const clean = raw
+            .split(/\r?\n/)
+            .map((line) => line.replace(/(^|[^\\])#.*$/, '$1'))
+            .join('\n')
+          const list = []
+          let i = 0
+          const aliasRe = /([A-Za-z0-9_.$\-]+)\s*=\s*/g
+          while (i < clean.length) {
+            aliasRe.lastIndex = i
+            const m = aliasRe.exec(clean)
+            if (!m) break
+            const alias = m[1]
+            let p = aliasRe.lastIndex
+            while (p < clean.length && /\s/.test(clean[p])) p += 1
+            if (clean[p] !== '(') { i = aliasRe.lastIndex; continue }
+            let depth = 0
+            let j = p
+            for (; j < clean.length; j += 1) {
+              if (clean[j] === '(') depth += 1
+              else if (clean[j] === ')') { depth -= 1; if (depth === 0) { j += 1; break } }
+            }
+            if (depth !== 0) break
+            list.push({ alias, descriptor: clean.slice(p, j).replace(/\s+/g, ' ').trim() })
+            i = j
+          }
+          return list
         }
 
         const ConnFormView = (props) => {
@@ -3755,6 +3766,39 @@
           })
           const isEdit = props.initial !== null && props.initial !== undefined
           const patch = (part) => setForm((prev) => ({ ...prev, ...part }))
+          // 编辑已有连接时把已保存的密码取回来填上（input type=password，显示为圆点）
+          useEffect(() => {
+            const id = props.initial?.id
+            if (!id) return
+            let alive = true
+            callApi('/secret', { id }, workspace)
+              .then((res) => {
+                if (alive && res && res.ok && typeof res.password === 'string') patch({ password: res.password })
+              })
+              .catch(() => {})
+            return () => { alive = false }
+          }, [props.initial?.id, workspace])
+          // TNS：用系统文件选择框挑 tnsnames.ora，内容在浏览器里读完就解析，
+          // 选中别名后把整段 DESCRIPTION 填进 DSN（不落盘、不走宿主）
+          const [tnsList, setTnsList] = useState([])
+          const [tnsMsg, setTnsMsg] = useState('')
+          const pickTnsFile = async (event) => {
+            const input = event?.target
+            const file = input?.files?.[0]
+            if (!file) return
+            setTnsMsg('')
+            setTnsList([])
+            try {
+              const text = await file.text()
+              const list = parseTnsNames(text)
+              setTnsList(list)
+              setTnsMsg(file.name + '：' + (list.length > 0 ? '读到 ' + list.length + ' 个别名，选一个' : '没有解析到别名'))
+            } catch (e) {
+              setTnsMsg(e instanceof Error ? e.message : String(e))
+            } finally {
+              if (input) input.value = ''
+            }
+          }
           const spec = kinds.find((k) => k.id === form.driver) ?? null
           const has = (name) => !spec || (spec.fields ?? []).includes(name)
           const serviceLabel = spec?.serviceLabel ?? '服务名 / 库名'
@@ -3766,14 +3810,29 @@
             patch({ driver: next, ...(untouched && nextSpec?.defaultPort ? { port: String(nextSpec.defaultPort) } : {}) })
           }
           const save = async () => {
-            if (String(form.id).trim() === '') return setError('连接 id 不能为空')
+            // 连接 id = 脚本文件名 + 全局唯一键；没填就按连接名生成一个（编辑时不允许改）
+            let connId = String(form.id).trim()
+            if (connId === '' && !isEdit) {
+              connId = String(form.name).trim().replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '')
+              if (connId === '') connId = form.driver + '_' + Date.now().toString(36)
+            }
+            if (connId === '') return setError('连接 id 不能为空')
+            // 必填校验：按库种声明的字段判断，缺什么直接说清楚，别等连接测试时才报错
+            const blank = (name) => String(form[name] ?? '').trim() === ''
+            const missing = []
+            if (has('host') && blank('host')) missing.push('主机')
+            if (has('port') && blank('port')) missing.push('端口')
+            if (has('service') && blank('service') && String(form.dsn).trim() === '') missing.push(serviceLabel)
+            if (has('user') && blank('user')) missing.push('用户名')
+            if (has('url') && blank('url')) missing.push('接口地址')
+            if (missing.length > 0) return setError('必填项没填：' + missing.join('、'))
             setSaveBusy(true)
             setError('')
             try {
               const body = {
-                id: String(form.id).trim(),
+                id: connId,
                 groupId: props.groupId ?? '',
-                name: form.name.trim() === '' ? String(form.id).trim() : form.name.trim(),
+                name: form.name.trim() === '' ? connId : form.name.trim(),
                 driver: form.driver,
               }
               if (form.password !== '') body.password = form.password
@@ -3794,7 +3853,10 @@
                 setError(res.error ?? '保存失败')
                 return
               }
-              setNotice('已保存连接 ' + (res.connection?.id ?? form.id) + '（密码写 secrets.json，不入脚本）')
+              const savedId = res.connection?.id ?? form.id
+              // 权限单独存（modes.json），保存连接后再同步一次
+              if (savedId && form.mode) await callApi('/mode', { id: savedId, mode: form.mode }, workspace)
+              setNotice('已保存连接 ' + savedId + '（密码写 secrets.json，不入脚本）')
               setEditing(null)
               await refresh()
             } catch (e) {
@@ -3809,7 +3871,7 @@
             h('strong', null, isEdit ? '编辑连接 · ' + props.initial.id : '新建连接'),
             h(
               'div',
-              { className: 'dbc-row' },
+              { className: 'dbc-row dbc-formgrid' },
               h(
                 'select',
                 { className: 'dbc-select', value: form.driver, 'aria-label': '库种', onChange: (e) => pickKind(e.target.value) },
@@ -3825,10 +3887,10 @@
                   h('option', { key: k.id, value: k.id }, k.label),
                 ),
               ),
-              h('input', { className: 'dbc-input', placeholder: '连接名（显示用）', 'aria-label': '连接名', value: form.name, onChange: (e) => patch({ name: e.target.value }) }),
+              h('input', { className: 'dbc-input', placeholder: '连接名（可留空）', 'aria-label': '连接名', value: form.name, onChange: (e) => patch({ name: e.target.value }) }),
               h('input', {
                 className: 'dbc-input',
-                placeholder: '连接 id（脚本文件名）',
+                placeholder: '连接 id（可留空，自动生成）',
                 'aria-label': '连接 id',
                 value: form.id,
                 disabled: isEdit,
@@ -3838,7 +3900,7 @@
             has('url')
               ? h(
                   'div',
-                  { className: 'dbc-row' },
+                  { className: 'dbc-row dbc-formgrid' },
                   h('input', { className: 'dbc-input', placeholder: '接口 URL', 'aria-label': '接口 URL', value: form.url, onChange: (e) => patch({ url: e.target.value }) }),
                   h('input', { className: 'dbc-input', placeholder: 'serverId', 'aria-label': 'serverId', value: form.serverId, onChange: (e) => patch({ serverId: e.target.value }) }),
                 )
@@ -3848,35 +3910,73 @@
                   has('host') || has('port') || has('service')
                     ? h(
                         'div',
-                        { className: 'dbc-row' },
+                        { className: 'dbc-row dbc-formgrid' },
                         has('host')
-                          ? h('input', { className: 'dbc-input', placeholder: '主机', 'aria-label': '主机', value: form.host, onChange: (e) => patch({ host: e.target.value }) })
+                          ? h('div', { className: 'dbc-reqbox' },
+                              h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
+                              h('input', { className: 'dbc-input', placeholder: '主机', 'aria-label': '主机（必填）', value: form.host, onChange: (e) => patch({ host: e.target.value }) }),
+                            )
                           : null,
                         has('port')
-                          ? h('input', { className: 'dbc-input', placeholder: spec?.defaultPort ? '端口（默认 ' + spec.defaultPort + '）' : '端口', 'aria-label': '端口', value: form.port, onChange: (e) => patch({ port: e.target.value }) })
+                          ? h('div', { className: 'dbc-reqbox' },
+                              h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
+                              h('input', { className: 'dbc-input', placeholder: spec?.defaultPort ? '端口（默认 ' + spec.defaultPort + '）' : '端口', 'aria-label': '端口（必填）', value: form.port, onChange: (e) => patch({ port: e.target.value }) }),
+                            )
                           : null,
                         has('service')
-                          ? h('input', { className: 'dbc-input', placeholder: serviceLabel, 'aria-label': serviceLabel, value: form.service, onChange: (e) => patch({ service: e.target.value }) })
+                          ? h('div', { className: 'dbc-reqbox' },
+                              h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
+                              h('input', { className: 'dbc-input', placeholder: serviceLabel, 'aria-label': serviceLabel + '（必填）', value: form.service, onChange: (e) => patch({ service: e.target.value }) }),
+                            )
                           : null,
                       )
                     : null,
                   h(
                     'div',
-                    { className: 'dbc-row' },
+                    { className: 'dbc-row dbc-formgrid' },
                     has('user')
-                      ? h('input', { className: 'dbc-input', placeholder: '用户名', 'aria-label': '用户名', value: form.user, onChange: (e) => patch({ user: e.target.value }) })
+                      ? h('div', { className: 'dbc-reqbox' },
+                          h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
+                          h('input', { className: 'dbc-input', placeholder: '用户名', 'aria-label': '用户名（必填）', value: form.user, onChange: (e) => patch({ user: e.target.value }) }),
+                        )
                       : null,
+                    h('div', { className: 'dbc-reqbox' },
+                      h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
                     h('input', {
                       className: 'dbc-input',
                       type: 'password',
                       autoComplete: 'new-password',
                       placeholder: '密码',
-                      'aria-label': '密码',
+                      'aria-label': '密码（必填）',
                       value: form.password,
                       onChange: (e) => patch({ password: e.target.value }),
                     }),
+                    ),
                   ),
                 ),
+            // Agent 权限：标签和下拉挤在同一格（宽度 = 表单网格的一列）
+            h(
+              'div',
+              {
+                className: 'dbc-row',
+                style: { flexWrap: 'nowrap', alignItems: 'center', width: 'calc(50% - 4px)', gap: '8px' },
+              },
+              h('span', { style: { flex: '0 0 auto', fontSize: '12px', color: 'var(--dbc-text-secondary)', whiteSpace: 'nowrap' } }, 'Agent 权限'),
+              h(
+                'select',
+                {
+                  className: 'dbc-select',
+                  style: { flex: '1 1 auto', minWidth: 0 },
+                  value: form.mode,
+                  'aria-label': 'Agent 权限',
+                  title: '模型通过 DbConsole 对这条连接的写入权限。默认只读；写需审批 = 每次在对话里问你',
+                  onChange: (e) => patch({ mode: e.target.value }),
+                },
+                h('option', { value: 'ro' }, '只读'),
+                h('option', { value: 'confirm' }, '写需审批'),
+                h('option', { value: 'rw' }, '允许写入'),
+              ),
+            ),
             has('dsn') || has('thickLib')
               ? h(
                   'div',
@@ -3892,6 +3992,42 @@
                         onChange: (e) => patch({ dsn: e.target.value }),
                       })
                     : null,
+                  has('dsn')
+                    ? h(
+                        'div',
+                        { className: 'dbc-row', style: { flexWrap: 'nowrap', alignItems: 'center' } },
+                        h(
+                          'label',
+                          { className: 'dbc-btn sm', style: { flex: 'none', cursor: 'pointer' } },
+                          '选择 tnsnames.ora',
+                          h('input', {
+                            type: 'file',
+                            accept: '.ora,.txt,text/plain',
+                            style: { display: 'none' },
+                            'aria-label': '选择 tnsnames.ora',
+                            onChange: pickTnsFile,
+                          }),
+                        ),
+                        tnsList.length > 0
+                          ? h(
+                              'select',
+                              {
+                                className: 'dbc-select',
+                                style: { flex: '1 1 auto', minWidth: 0 },
+                                'aria-label': 'TNS 别名',
+                                value: '',
+                                onChange: (e) => {
+                                  const hit = tnsList.find((item) => item.alias === e.target.value)
+                                  if (hit) patch({ dsn: hit.descriptor })
+                                },
+                              },
+                              h('option', { value: '' }, '选择别名…'),
+                              tnsList.map((item) => h('option', { key: item.alias, value: item.alias }, item.alias)),
+                            )
+                          : null,
+                      )
+                    : null,
+                  tnsMsg ? h('div', { className: 'dbc-muted', style: { fontSize: '11px' } }, tnsMsg) : null,
                   has('thickLib')
                     ? h('input', {
                         className: 'dbc-input dbc-mono',
@@ -4084,7 +4220,10 @@
                     + (dropAt?.rowRef === 'g:' + group.id && dropAt.pos === 'after' ? ' drop-into' : ''),
                   style: { paddingLeft: 4 + depth * 14 + 'px' },
                   draggable: true,
-                  onClick: () => toggleCollapse(group.id),
+                  onClick: (e) => {
+                  e.stopPropagation()
+                  toggleCollapse(group.id)
+                },
                   onDragStart: (e) => {
                     e.stopPropagation()
                     const payload = { kind: 'group', id: group.id, name: group.name }
@@ -4146,7 +4285,26 @@
             )
           }
 
-          /** 连接行：单击选中、双击测试、右侧 测试/编辑脚本/删除。 */
+          /** 测试连接按钮的图标：空闲是链接，测试中转圈，出结果是 ✓ / ✗。 */
+          const TestIcon = ({ state }) => {
+            if (state === 'testing') {
+              return h(
+                'svg',
+                { className: 'dbc-spin', width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', 'aria-hidden': 'true' },
+                h('path', { d: 'M21 12a9 9 0 1 1-4.2-7.6' }),
+              )
+            }
+            if (state === 'ok') return h('span', { 'aria-hidden': 'true' }, '✓')
+            if (state === 'fail') return h('span', { 'aria-hidden': 'true' }, '✕')
+            return h(
+              'svg',
+              { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', 'aria-hidden': 'true' },
+              h('path', { d: 'M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1L11 4' }),
+              h('path', { d: 'M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1L13 20' }),
+            )
+          }
+
+          /** 连接行：单击选中、右侧 测试/编辑脚本/删除。 */
           const connNode = (conn, depth, containerGroupId, nextId) => {
             const groupId = containerGroupId === 'conn' ? '' : (containerGroupId ?? '')
             // 权限以 connections 里的最新值为准：切换 ro/rw 后只刷新了那份 state
@@ -4162,8 +4320,10 @@
                   + (dropAt?.rowRef === 'c:' + conn.id && dropAt.pos === 'after' ? ' drop-after' : ''),
                 style: { paddingLeft: 4 + depth * 14 + 'px' },
                 draggable: true,
-                onClick: () => setConnId(conn.id),
-                onDoubleClick: () => resetModeToRo({ ...conn, mode }),
+                onClick: (e) => {
+                  e.stopPropagation()
+                  setConnId(conn.id)
+                },
                 onDragStart: (e) => {
                   e.stopPropagation()
                   const payload = { kind: 'conn', id: conn.id, name: conn.name }
@@ -4209,16 +4369,12 @@
               conn.broken
                 ? h('span', { className: 'dbc-tbadge' }, '脚本无法解析')
                 : h(
-                    'button',
+                    'span',
                     {
                       className: 'dbc-tmode ' + mode,
-                      'aria-label': '当前 ' + (MODE_TEXT[mode] ?? mode) + '，点击切到下一档',
-                      onClick: (e) => {
-                        e.stopPropagation()
-                        toggleMode({ ...conn, mode })
-                      },
+                      title: 'Agent 权限：' + (MODE_TEXT[mode] ?? mode) + '——要改请点右侧铅笔进编辑',
                     },
-                    mode,
+                    MODE_TEXT[mode] ?? mode,
                   ),
               h('span', { className: 'dbc-tspacer' }),
               h(
@@ -4226,11 +4382,46 @@
                 { className: 'dbc-tacts' },
                 conn.broken
                   ? null
-                  : h('button', { className: 'dbc-iconbtn', 'aria-label': '测试连接', disabled: checks[conn.id]?.state === 'testing', onClick: (e) => { e.stopPropagation(); test(conn.id) } }, checks[conn.id]?.state === 'testing' ? '…' : '⇄'),
+                  : h(
+                      'button',
+                      {
+                        className: 'dbc-iconbtn' + (checks[conn.id]?.state === 'ok' ? ' ok' : checks[conn.id]?.state === 'fail' ? ' fail' : ''),
+                        title: '测试连接（只验证能不能连上，不执行任何业务 SQL）',
+                        'aria-label': '测试连接',
+                        disabled: checks[conn.id]?.state === 'testing',
+                        onClick: (e) => { e.stopPropagation(); test(conn.id) },
+                      },
+                      h(TestIcon, { state: checks[conn.id]?.state === 'testing' ? 'testing' : 'idle' }),
+                    ),
                 conn.broken
                   ? null
-                  : h('button', { className: 'dbc-iconbtn', 'aria-label': '编辑连接', onClick: (e) => { e.stopPropagation(); setEditing({ conn }) } }, '✎'),
-                h('button', { className: 'dbc-iconbtn danger', 'aria-label': '删除连接', onClick: (e) => { e.stopPropagation(); removeConnection(conn) } }, '✕'),
+                  : h(
+                      'button',
+                      {
+                        className: 'dbc-iconbtn',
+                        title: '编辑连接（主机、账号、密码、Agent 权限）',
+                        'aria-label': '编辑连接',
+                        onClick: (e) => { e.stopPropagation(); setEditing({ conn: { ...conn, mode } }) },
+                      },
+                      h('span', { className: 'dbc-flip', 'aria-hidden': 'true' }, '✎'),
+                    ),
+                h(
+                  'button',
+                  {
+                    className: 'dbc-iconbtn danger',
+                    title: '删除连接（同时删脚本和密码）',
+                    'aria-label': '删除连接',
+                    onClick: (e) => { e.stopPropagation(); removeConnection(conn) },
+                  },
+                  h(
+                    'svg',
+                    { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+                    h('path', { d: 'M4 7h16' }),
+                    h('path', { d: 'M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2' }),
+                    h('path', { d: 'M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12' }),
+                    h('path', { d: 'M10 11v6M14 11v6' }),
+                  ),
+                ),
               ),
             )
           }
@@ -4257,10 +4448,16 @@
 
           return h(
             'div',
-            { className: 'dbc-card', style: { gap: '6px' } },
+            { className: 'dbc-card', style: { gap: '6px' }, onClick: () => setConnId('') },
             h(
               'div',
-              { className: 'dbc-toolbar' },
+              {
+                className: 'dbc-toolbar',
+                // 只有点在按钮上才拦冒泡；工具栏右侧的空白要能冒到卡片去取消选中
+                onClick: (e) => {
+                  if (e.target.closest && e.target.closest('button')) e.stopPropagation()
+                },
+              },
               h('button', { className: 'dbc-iconbtn', 'aria-label': '新建连接', onClick: () => setEditing({ conn: null, groupId: '' }) }, '＋ 新建连接'),
               h('button', { className: 'dbc-iconbtn', 'aria-label': '新建分组', onClick: () => addGroup('') }, '🗀 新建分组'),
               h('button', { className: 'dbc-iconbtn', 'aria-label': '刷新连接目录', onClick: refresh }, '⟳ 刷新'),
@@ -4457,8 +4654,9 @@
                 // 编辑器上方的操作行：右对齐 —— 执行就在输入区右上角
                 h(
                   'div',
-                  { className: 'dbc-row', style: { flexWrap: 'nowrap', justifyContent: 'flex-end' } },
-                  h('span', { style: { flex: '1 1 auto' } }),
+                  // 窄宽度下**换行**而不是互相压住：容器允许 wrap，按钮 flex:none 保持原尺寸
+                  { className: 'dbc-row', style: { flexWrap: 'wrap', justifyContent: 'flex-end', rowGap: '6px' } },
+                  h('span', { style: { flex: '1 1 100%', height: 0 } }),
                   hasSelection
                     ? h('span', { className: 'dbc-mono dbc-muted', style: { fontSize: '11px', flex: 'none' } }, '只跑选中的那段')
                     : null,
@@ -5248,7 +5446,13 @@
 
         return h(
           'div',
-          { className: 'dbc-root', 'data-dbc-theme': theme },
+          {
+            className: 'dbc-root',
+            'data-dbc-theme': theme,
+            onClick: (e) => {
+              if (e.target === e.currentTarget) setConnId('')
+            },
+          },
           h(
             'div',
             { className: 'dbc-tabs', role: 'tablist' },
@@ -5268,12 +5472,28 @@
             ),
           ),
           // 提示条：**占满宽度、文字左对齐**（位置固定，不会随内容长短左右漂移）
-          error && tab !== 'sql' ? h('div', { className: 'dbc-notice error' }, error) : null,
+          error && tab !== 'sql'
+            ? h(
+                'div',
+                { className: 'dbc-notice error' },
+                h('span', { className: 'dbc-notice-text' }, error),
+                h(
+                  'button',
+                  { className: 'dbc-notice-x', title: '关闭这条提示', 'aria-label': '关闭提示', onClick: () => setError('') },
+                  '✕',
+                ),
+              )
+            : null,
           notice && !error && tab !== 'sql'
             ? h(
                 'div',
                 { className: 'dbc-notice ' + (notice && typeof notice === 'object' ? notice.kind ?? 'info' : 'info') },
-                notice && typeof notice === 'object' ? notice.text : notice,
+                h('span', { className: 'dbc-notice-text' }, notice && typeof notice === 'object' ? notice.text : notice),
+                h(
+                  'button',
+                  { className: 'dbc-notice-x', title: '关闭这条提示', 'aria-label': '关闭提示', onClick: () => setNotice('') },
+                  '✕',
+                ),
               )
             : null,
           (bodyOf[tab] ?? connectionsPage)(),

@@ -6,3 +6,14 @@ Thumbs.db
 *.orig
 __pycache__/
 *.pyc
+
+# 运行数据兜底：正常情况下这些写在 $DSH_HOME/db-console（仓库之外），
+# 这里只是防止有人把数据目录指进仓库后误提交。
+/.dsh-db-console/
+/connections/
+/secrets.json
+/audit.jsonl
+/modes.json
+/tree.json
+/settings.json
+*.py.bak

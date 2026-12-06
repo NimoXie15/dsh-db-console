@@ -17,6 +17,7 @@
       排在字母序后面的视图就查不到 —— SQL 补全的词源因此缺对象。）
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -45,6 +46,113 @@ WRITE_PREFIXES = (
 )
 
 
+# ---------------------------------------------------------------- 查询通道的硬闸
+#
+# 宿主那层已经做过 classify()，这里是**独立的第二道**：数据库账号未必有只读权限，
+# 所以查询通道要做到「即使宿主判错，也写不进去」。
+
+_SIDE_EFFECT_RE = re.compile(
+    r"\bINTO\s+(?:OUTFILE|DUMPFILE)\b|\bLOAD_FILE\s*\(|"
+    r"\bpg_(?:read|write)_(?:file|binary)_?\w*\s*\(|\blo_(?:import|export)\s*\(|"
+    r"\bCOPY\b[\s\S]{0,200}?\bPROGRAM\b",
+    re.IGNORECASE,
+)
+
+_READ_ONLY_SQL = {
+    "oracle": "SET TRANSACTION READ ONLY",
+    "dm": "SET TRANSACTION READ ONLY",
+    "postgres": "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY",
+    "mysql": "SET SESSION TRANSACTION READ ONLY",
+}
+
+
+def _mask(sql):
+    """把字符串字面量与注释抹成空格，只留语句结构（长度不变）。"""
+    chars = list(sql)
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch in ("'", '"', "`"):
+            quote = ch
+            j = i + 1
+            while j < n:
+                if sql[j] == quote:
+                    if j + 1 < n and sql[j + 1] == quote:
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            for k in range(i + 1, max(i + 1, j - 1)):
+                if chars[k] != "\n":
+                    chars[k] = " "
+            i = j
+            continue
+        if ch == "-" and i + 1 < n and sql[i + 1] == "-":
+            j = i
+            while j < n and sql[j] != "\n":
+                j += 1
+            for k in range(i, j):
+                chars[k] = " "
+            i = j
+            continue
+        if ch == "/" and i + 1 < n and sql[i + 1] == "*":
+            end = sql.find("*/", i + 2)
+            j = n if end == -1 else end + 2
+            for k in range(i, j):
+                if chars[k] != "\n":
+                    chars[k] = " "
+            i = j
+            continue
+        i += 1
+    return "".join(chars)
+
+
+def _count_statements(sql):
+    masked = _mask(sql)
+    parts = masked.split(";")
+    count = 0
+    for index, part in enumerate(parts):
+        if index == len(parts) - 1 and part.strip() == "":
+            continue
+        count += 1
+    return count
+
+
+def assert_query_only(sql):
+    """查询通道的入口检查：多语句 / 可执行注释 / 带副作用的读，一律拒绝。"""
+    text = sql or ""
+    if "/*!" in text:
+        raise ValueError("查询通道拒绝 MySQL 可执行注释（/*! ... */）：注释里的内容会被真的执行")
+    if _SIDE_EFFECT_RE.search(text):
+        raise ValueError("查询通道拒绝带副作用的语句（写文件 / 读服务器文件 / COPY ... PROGRAM）")
+    if _count_statements(text) > 1:
+        raise ValueError("查询通道一次只允许一条语句：检测到分号分隔的多条语句")
+    first = text.strip().lstrip("(").split()
+    word = first[0].lower() if first else ""
+    if word in WRITE_PREFIXES:
+        raise ValueError("拒绝执行写操作: " + word + "... 查询通道只读")
+
+
+def apply_read_only(connection, kind):
+    """给当前会话加只读约束：即使 SQL 判错，数据库也会拒绝写入。"""
+    statement = _READ_ONLY_SQL.get(kind)
+    if not statement:
+        return
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(statement)
+        finally:
+            try:
+                cursor.close()
+            except Exception:
+                pass
+    except Exception as error:  # noqa: BLE001 - 老版本不支持就退化成「只有前置检查」
+        print("[read-only] 无法开启只读事务：%s" % error, file=sys.stderr)
+
+
 def fail(message):
     """失败也按协议输出，让宿主直接拿到可读原因。"""
     print(json.dumps({"ok": False, "error": str(message)}, ensure_ascii=False))
@@ -66,20 +174,34 @@ def _rows_from_cursor(cursor):
     return columns, [[None if v is None else str(v) for v in row] for row in rows], truncated
 
 
-def query_oracle(sql, config, password):
-    import oracledb
-
-    dsn = config.get("dsn") or "(DESCRIPTION=(ADDRESS_LIST=(ADDRESS=(PROTOCOL=TCP)(HOST=%s)(PORT=%s)))(CONNECT_DATA=(SERVICE_NAME=%s)))" % (
+def _oracle_dsn(config):
+    """拼 Oracle DSN：显式 DSN 优先；否则必须有 主机 + 服务名（缺服务名会拼出 SERVICE_NAME=None）。"""
+    dsn = config.get("dsn")
+    if dsn:
+        return dsn
+    if not config.get("host"):
+        raise ValueError("Oracle 连接缺主机（host）")
+    if not config.get("service"):
+        raise ValueError("Oracle 连接缺服务名（service）；也可以填 DSN 或用 TNS 别名")
+    return "(DESCRIPTION=(ADDRESS_LIST=(ADDRESS=(PROTOCOL=TCP)(HOST=%s)(PORT=%s)))(CONNECT_DATA=(SERVICE_NAME=%s)))" % (
         config.get("host"),
         config.get("port") or 1521,
         config.get("service"),
     )
+
+
+def query_oracle(sql, config, password, read_only=True):
+    import oracledb
+
+    dsn = _oracle_dsn(config)
     if config.get("thick_lib"):
         oracledb.init_oracle_client(lib_dir=config["thick_lib"])
     connection = oracledb.connect(
         user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
     )
     try:
+        if read_only:
+            apply_read_only(connection, "oracle")
         cursor = connection.cursor()
         cursor.execute(sql)
         columns, rows, truncated = _rows_from_cursor(cursor)
@@ -88,7 +210,7 @@ def query_oracle(sql, config, password):
         connection.close()
 
 
-def query_postgres(sql, config, password):
+def query_postgres(sql, config, password, read_only=True):
     import psycopg
 
     connection = psycopg.connect(
@@ -100,6 +222,8 @@ def query_postgres(sql, config, password):
         connect_timeout=20,
     )
     try:
+        if read_only:
+            apply_read_only(connection, "postgres")
         with connection.cursor() as cursor:
             cursor.execute(sql)
             columns = [d[0] for d in cursor.description] if cursor.description else []
@@ -118,7 +242,7 @@ def query_postgres(sql, config, password):
         connection.close()
 
 
-def query_mysql(sql, config, password):
+def query_mysql(sql, config, password, read_only=True):
     """MySQL 与 MariaDB 共用这个实现（pymysql 同时支持两边）；两个库种在插件里是独立选项。"""
     import pymysql
 
@@ -133,6 +257,8 @@ def query_mysql(sql, config, password):
         cursorclass=pymysql.cursors.Cursor,
     )
     try:
+        if read_only:
+            apply_read_only(connection, "mysql")
         with connection.cursor() as cursor:
             cursor.execute(sql)
             columns, rows, truncated = _rows_from_cursor(cursor)
@@ -141,7 +267,7 @@ def query_mysql(sql, config, password):
         connection.close()
 
 
-def query_dm(sql, config, password):
+def query_dm(sql, config, password, read_only=True):
     import dmPython
 
     connection = dmPython.connect(
@@ -151,6 +277,8 @@ def query_dm(sql, config, password):
         port=int(config.get("port") or 5236),
     )
     try:
+        if read_only:
+            apply_read_only(connection, "dm")
         cursor = connection.cursor()
         cursor.execute(sql)
         columns, rows, truncated = _rows_from_cursor(cursor)
@@ -178,11 +306,7 @@ def execute_generic(sql, config, password):
     if kind == "oracle":
         import oracledb
 
-        dsn = config.get("dsn") or "(DESCRIPTION=(ADDRESS_LIST=(ADDRESS=(PROTOCOL=TCP)(HOST=%s)(PORT=%s)))(CONNECT_DATA=(SERVICE_NAME=%s)))" % (
-            config.get("host"),
-            config.get("port") or 1521,
-            config.get("service"),
-        )
+        dsn = _oracle_dsn(config)
         if config.get("thick_lib"):
             oracledb.init_oracle_client(lib_dir=config["thick_lib"])
         connection = oracledb.connect(
@@ -286,12 +410,12 @@ def _password(payload, config):
     return payload.get("password") or ""
 
 
-def query(config, sql, password):
+def query(config, sql, password, read_only=True):
     """供连接脚本 import 用：只读查询。"""
     impl = QUERY_IMPL.get(str(config.get("kind") or "oracle").lower())
     if impl is None:
         fail("暂不支持的库种：" + str(config.get("kind")))
-    return impl(sql, config, password)
+    return impl(sql, config, password, read_only)
 
 
 def execute(config, sql, password, confirm=None):
@@ -299,11 +423,6 @@ def execute(config, sql, password, confirm=None):
     if not confirm or not str(confirm).strip():
         fail("拒绝执行：写操作必须用户明确审批。")
     return execute_generic(sql, config, password)
-
-
-def _first_word(sql):
-    stripped = sql.strip().lstrip("(")
-    return stripped.split()[0].lower() if stripped else ""
 
 
 def run_request(payload):
@@ -319,10 +438,8 @@ def run_request(payload):
     password = _password(payload, config)
 
     if mode == "query":
-        first = _first_word(sql)
-        if first in WRITE_PREFIXES:
-            fail("拒绝执行写操作: " + first + "... 查询通道只读；写操作请走受控写入路径（需用户明确审批）")
-        return query(config, sql, password), []
+        assert_query_only(sql)
+        return query(config, sql, password, read_only=True), []
 
     if mode == "execute":
         confirm = payload.get("confirm") or ""
