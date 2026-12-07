@@ -330,6 +330,12 @@
         '.dbc-pick-native{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:none;',
         'background:transparent;color-scheme:inherit;}',
         '.dbc-field{display:flex;align-items:center;gap:6px;min-width:0;width:100%;}',
+        // 全局权限闸：整行用醒目描边框起来，提示这是「一键收紧所有连接」的开关
+        '.dbc-globalgate{display:inline-flex;align-items:center;gap:10px;padding:4px 10px;width:fit-content;margin-left:auto;',
+        'border:1px solid rgba(255,69,58,.55);border-radius:var(--dbc-radius-ctrl);',
+        'background:rgba(255,69,58,.06);}',
+        '.dbc-globalgate.on{border-color:var(--dbc-danger);background:rgba(255,69,58,.12);}',
+        '.dbc-globalgate-label{flex:none;font-size:13px;font-weight:500;color:inherit;white-space:nowrap;}',
         // 库种下拉：自绘（原生 option 塞不进 SVG 图标），图标 + 名称 + 箭头
         '.dbc-kinds{position:relative;min-width:0;}',
         '.dbc-kinds-btn{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:none;}',
@@ -2468,18 +2474,27 @@
          */
         const [sqlMode, setSqlMode] = useState('ro')
         /** 插件级写入总闸（read / confirm / write），来自 /status，改完立刻写回 settings。 */
-        const [writePolicy, setWritePolicy] = useState('read')
+        const [writePolicy, setWritePolicy] = useState('write')
         const changeWritePolicy = useCallback(
           async (next) => {
+            const prev = writePolicy
             setWritePolicy(next)
             try {
               const res = await callApi('/settings', { writePolicy: next }, workspace)
-              if (res && res.ok && res.settings) setWritePolicy(res.settings.writePolicy ?? next)
+              if (res && res.ok && res.settings) {
+                setWritePolicy(res.settings.writePolicy ?? next)
+              } else {
+                // 没写成功就把 UI 退回去，避免「看着已切、实际没切」
+                setWritePolicy(prev)
+                setError((res && res.error) || '全局权限切换失败')
+              }
             } catch (e) {
+              setWritePolicy(prev)
               setError(e instanceof Error ? e.message : String(e))
             }
           },
-          [workspace],
+          // 依赖 writePolicy：失败回退要用到「切换前的值」，否则闭包里拿到的是初始值
+          [workspace, writePolicy],
         )
         useEffect(() => {
           setSqlMode('ro')
@@ -4735,7 +4750,8 @@
                 className: 'dbc-toolbar',
                 // 只有点在按钮上才拦冒泡；工具栏右侧的空白要能冒到卡片去取消选中
                 onClick: (e) => {
-                  if (e.target.closest && e.target.closest('button')) e.stopPropagation()
+                  const el = e.target && e.target.closest ? e.target : null
+                  if (el && (el.closest('button') || el.closest('.dbc-globalgate'))) e.stopPropagation()
                 },
               },
               h(
@@ -4759,7 +4775,42 @@
                 '🗀 新建分组',
               ),
               h('button', { className: 'dbc-iconbtn', 'aria-label': '刷新连接目录', onClick: refresh }, '⟳ 刷新'),
+              // 全局权限闸：一次性收紧所有连接（应急用），不改变每条连接自己的权限配置
+              h(
+                'div',
+                { className: 'dbc-globalgate' + (writePolicy === 'write' ? '' : ' on') },
+                h('span', { className: 'dbc-globalgate-label' }, '全局权限'),
+                h(
+                  'select',
+                  {
+                    className: 'dbc-select',
+                    style: { flex: '0 0 auto', minWidth: '150px' },
+                    'aria-label': '全局权限',
+                    value: writePolicy,
+                    title: '只影响运行时：把这里调回「跟随连接」，各连接立即恢复自己的权限',
+                    onChange: (e) => changeWritePolicy(e.target.value),
+                  },
+                  h('option', { value: 'write' }, '跟随连接（默认）'),
+                  h('option', { value: 'confirm' }, '全部需审批'),
+                  h('option', { value: 'read' }, '全部只读'),
+                ),
+                writePolicy === 'write' ? null : h('span', { className: 'dbc-badge fail' }, '生效中'),
+              ),
             ),
+            writePolicy !== 'write'
+              ? h(
+                  'div',
+                  { className: 'dbc-notice ' + (writePolicy === 'read' ? 'error' : 'warn') },
+                  h(
+                    'span',
+                    { className: 'dbc-notice-text' },
+                    writePolicy === 'read'
+                      ? '全局只读生效中：所有连接的写入都会被拒绝，连接自己设的「读写」暂时无效。'
+                      : '全局审批生效中：所有写入都要在对话里确认，「读写」连接也一样。',
+                  ),
+                  h('button', { className: 'dbc-btn sm', onClick: () => changeWritePolicy('write') }, '恢复跟随连接'),
+                )
+              : null,
             groupEditBar,
             confirmBar,
             tree !== null && total === 0 && groups.length === 0
@@ -4893,6 +4944,13 @@
                           },
                           sqlMode === 'ro' ? '只读' : '可写',
                         ),
+                        writePolicy !== 'write'
+                          ? h(
+                              'span',
+                              { className: 'dbc-badge fail', title: '全局写入限制生效中（在「连接管理」页顶部可关闭）' },
+                              writePolicy === 'read' ? '全局只读' : '全局审批',
+                            )
+                          : null,
                         h(
                           'span',
                           {
