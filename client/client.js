@@ -98,10 +98,18 @@
        * MySQL 是用户提供的线稿描出来的轮廓；达梦是自绘的椭圆 + 波浪。
        */
       const KIND_BADGE = {
+        // Oracle：Simple Icons 官方单色图形（viewBox 24），品牌红填充
+        oracle: {
+          color: '#c74634',
+          label: 'Oracle',
+          d: 'M16.412 4.412h-8.82a7.588 7.588 0 0 0-.008 15.176h8.828a7.588 7.588 0 0 0 0-15.176zm-.193 12.502H7.786a4.915 4.915 0 0 1 0-9.828h8.433a4.914 4.914 0 1 1 0 9.828z',
+        },
+        // MySQL：官方图形带「MySQL」词标，14px 下糊成一团，改用海豚线稿（线宽与其它描边图标一致）
         mysql: { color: '#0a84ff', label: 'MySQL', stroke: true },
         mariadb: { color: '#b98a5e', label: 'MariaDB', d: 'M23.157 4.412c-.676.284-.79.31-1.673.372-.65.045-.757.057-1.212.209-.75.246-1.395.75-2.02 1.59-.296.398-1.249 1.913-1.249 1.988 0 .057-.65.998-.915 1.32-.574.713-1.08 1.079-2.14 1.59-.77.36-1.224.524-4.102 1.477-1.073.353-2.133.738-2.367.864-.852.449-1.515 1.036-2.203 1.938-1.003 1.32-.972 1.313-3.042.947a12.264 12.264 0 0 0-.675-.063c-.644-.05-1.023.044-1.332.334L0 17.193l.177.088c.094.05.353.234.561.398.215.17.461.347.55.391.088.044.17.088.183.101.012.013-.089.17-.228.353-.435.581-.593.871-.574 1.048.019.164.032.17.43.17.517-.006.826-.056 1.261-.208.65-.233 2.058-.94 2.784-1.4.776-.5 1.717-.998 1.956-1.042.082-.02.354-.07.594-.114.58-.107 1.464-.095 2.587.05.108.013.373.045.6.064.227.025.43.057.454.076.026.012.474.037.998.056.934.026 1.104.007 1.3-.189.126-.133.385-.631.498-.985.209-.643.417-.921.366-.492-.113.966-.322 1.692-.713 2.411-.259.499-.663 1.092-.934 1.395-.322.347-.315.36.088.315.619-.063 1.471-.397 2.096-.82.827-.562 1.647-1.691 2.19-3.03.107-.27.22-.22.183.083-.013.094-.038.315-.057.498l-.031.328.353-.202c.833-.48 1.414-1.262 2.127-2.884.227-.518.877-2.922 1.073-3.976a9.64 9.64 0 0 1 .271-1.042c.127-.429.196-.555.48-.858.183-.19.625-.555.978-.808.72-.505.953-.75 1.187-1.205.208-.417.284-1.13.132-1.357-.132-.202-.284-.196-.763.006Z' },
         postgres: { color: '#4a8fd4', label: 'PostgreSQL', d: 'M23.5594 14.7228a.5269.5269 0 0 0-.0563-.1191c-.139-.2632-.4768-.3418-1.0074-.2321-1.6533.3411-2.2935.1312-2.5256-.0191 1.342-2.0482 2.445-4.522 3.0411-6.8297.2714-1.0507.7982-3.5237.1222-4.7316a1.5641 1.5641 0 0 0-.1509-.235C21.6931.9086 19.8007.0248 17.5099.0005c-1.4947-.0158-2.7705.3461-3.1161.4794a9.449 9.449 0 0 0-.5159-.0816 8.044 8.044 0 0 0-1.3114-.1278c-1.1822-.0184-2.2038.2642-3.0498.8406-.8573-.3211-4.7888-1.645-7.2219.0788C.9359 2.1526.3086 3.8733.4302 6.3043c.0409.818.5069 3.334 1.2423 5.7436.4598 1.5065.9387 2.7019 1.4334 3.582.553.9942 1.1259 1.5933 1.7143 1.7895.4474.1491 1.1327.1441 1.8581-.7279.8012-.9635 1.5903-1.8258 1.9446-2.2069.4351.2355.9064.3625 1.39.3772a.0569.0569 0 0 0 .0004.0041 11.0312 11.0312 0 0 0-.2472.3054c-.3389.4302-.4094.5197-1.5002.7443-.3102.064-1.1344.2339-1.1464.8115-.0025.1224.0329.2309.0919.3268.2269.4231.9216.6097 1.015.6331 1.3345.3335 2.5044.092 3.3714-.6787-.017 2.231.0775 4.4174.3454 5.0874.2212.5529.7618 1.9045 2.4692 1.9043.2505 0 .5263-.0291.8296-.0941 1.7819-.3821 2.5557-1.1696 2.855-2.9059.1503-.8707.4016-2.8753.5388-4.1012.0169-.0703.0357-.1207.057-.1362.0007-.0005.0697-.0471.4272.0307a.3673.3673 0 0 0 .0443.0068l.2539.0223.0149.001c.8468.0384 1.9114-.1426 2.5312-.4308.6438-.2988 1.8057-1.0323 1.5951-1.6698zM2.371 11.8765c-.7435-2.4358-1.1779-4.8851-1.2123-5.5719-.1086-2.1714.4171-3.6829 1.5623-4.4927 1.8367-1.2986 4.8398-.5408 6.108-.13-.0032.0032-.0066.0061-.0098.0094-2.0238 2.044-1.9758 5.536-1.9708 5.7495-.0002.0823.0066.1989.0162.3593.0348.5873.0996 1.6804-.0735 2.9184-.1609 1.1504.1937 2.2764.9728 3.0892.0806.0841.1648.1631.2518.2374-.3468.3714-1.1004 1.1926-1.9025 2.1576-.5677.6825-.9597.5517-1.0886.5087-.3919-.1307-.813-.5871-1.2381-1.3223-.4796-.839-.9635-2.0317-1.4155-3.5126zm6.0072 5.0871c-.1711-.0428-.3271-.1132-.4322-.1772.0889-.0394.2374-.0902.4833-.1409 1.2833-.2641 1.4815-.4506 1.9143-1.0002.0992-.126.2116-.2687.3673-.4426a.3549.3549 0 0 0 .0737-.1298c.1708-.1513.2724-.1099.4369-.0417.156.0646.3078.26.3695.4752.0291.1016.0619.2945-.0452.4444-.9043 1.2658-2.2216 1.2494-3.1676 1.0128zm2.094-3.988-.0525.141c-.133.3566-.2567.6881-.3334 1.003-.6674-.0021-1.3168-.2872-1.8105-.8024-.6279-.6551-.9131-1.5664-.7825-2.5004.1828-1.3079.1153-2.4468.079-3.0586-.005-.0857-.0095-.1607-.0122-.2199.2957-.2621 1.6659-.9962 2.6429-.7724.4459.1022.7176.4057.8305.928.5846 2.7038.0774 3.8307-.3302 4.7363-.084.1866-.1633.3629-.2311.5454zm7.3637 4.5725c-.0169.1768-.0358.376-.0618.5959l-.146.4383a.3547.3547 0 0 0-.0182.1077c-.0059.4747-.054.6489-.115.8693-.0634.2292-.1353.4891-.1794 1.0575-.11 1.4143-.8782 2.2267-2.4172 2.5565-1.5155.3251-1.7843-.4968-2.0212-1.2217a6.5824 6.5824 0 0 0-.0769-.2266c-.2154-.5858-.1911-1.4119-.1574-2.5551.0165-.5612-.0249-1.9013-.3302-2.6462.0044-.2932.0106-.5909.019-.8918a.3529.3529 0 0 0-.0153-.1126 1.4927 1.4927 0 0 0-.0439-.208c-.1226-.4283-.4213-.7866-.7797-.9351-.1424-.059-.4038-.1672-.7178-.0869.067-.276.1831-.5875.309-.9249l.0529-.142c.0595-.16.134-.3257.213-.5012.4265-.9476 1.0106-2.2453.3766-5.1772-.2374-1.0981-1.0304-1.6343-2.2324-1.5098-.7207.0746-1.3799.3654-1.7088.5321a5.6716 5.6716 0 0 0-.1958.1041c.0918-1.1064.4386-3.1741 1.7357-4.4823a4.0306 4.0306 0 0 1 .3033-.276.3532.3532 0 0 0 .1447-.0644c.7524-.5706 1.6945-.8506 2.802-.8325.4091.0067.8017.0339 1.1742.081 1.939.3544 3.2439 1.4468 4.0359 2.3827.8143.9623 1.2552 1.9315 1.4312 2.4543-1.3232-.1346-2.2234.1268-2.6797.779-.9926 1.4189.543 4.1729 1.2811 5.4964.1353.2426.2522.4522.2889.5413.2403.5825.5515.9713.7787 1.2552.0696.087.1372.1714.1885.245-.4008.1155-1.1208.3825-1.0552 1.717-.0123.1563-.0423.4469-.0834.8148-.0461.2077-.0702.4603-.0994.7662zm.8905-1.6211c-.0405-.8316.2691-.9185.5967-1.0105a2.8566 2.8566 0 0 0 .135-.0406 1.202 1.202 0 0 0 .1342.103c.5703.3765 1.5823.4213 3.0068.1344-.2016.1769-.5189.3994-.9533.6011-.4098.1903-1.0957.333-1.7473.3636-.7197.0336-1.0859-.0807-1.1721-.151zm.5695-9.2712c-.0059.3508-.0542.6692-.1054 1.0017-.055.3576-.112.7274-.1264 1.1762-.0142.4368.0404.8909.0932 1.3301.1066.887.216 1.8003-.2075 2.7014a3.5272 3.5272 0 0 1-.1876-.3856c-.0527-.1276-.1669-.3326-.3251-.6162-.6156-1.1041-2.0574-3.6896-1.3193-4.7446.3795-.5427 1.3408-.5661 2.1781-.463zm.2284 7.0137a12.3762 12.3762 0 0 0-.0853-.1074l-.0355-.0444c.7262-1.1995.5842-2.3862.4578-3.4385-.0519-.4318-.1009-.8396-.0885-1.2226.0129-.4061.0666-.7543.1185-1.0911.0639-.415.1288-.8443.1109-1.3505.0134-.0531.0188-.1158.0118-.1902-.0457-.4855-.5999-1.938-1.7294-3.253-.6076-.7073-1.4896-1.4972-2.6889-2.0395.5251-.1066 1.2328-.2035 2.0244-.1859 2.0515.0456 3.6746.8135 4.8242 2.2824a.908.908 0 0 1 .0667.1002c.7231 1.3556-.2762 6.2751-2.9867 10.5405zm-8.8166-6.1162c-.025.1794-.3089.4225-.6211.4225a.5821.5821 0 0 1-.0809-.0056c-.1873-.026-.3765-.144-.5059-.3156-.0458-.0605-.1203-.178-.1055-.2844.0055-.0401.0261-.0985.0925-.1488.1182-.0894.3518-.1226.6096-.0867.3163.0441.6426.1938.6113.4186zm7.9305-.4114c.0111.0792-.049.201-.1531.3102-.0683.0717-.212.1961-.4079.2232a.5456.5456 0 0 1-.075.0052c-.2935 0-.5414-.2344-.5607-.3717-.024-.1765.2641-.3106.5611-.352.297-.0414.6111.0088.6356.1851z' },
         postgresql: { color: '#4a8fd4', label: 'PostgreSQL', d: 'M23.5594 14.7228a.5269.5269 0 0 0-.0563-.1191c-.139-.2632-.4768-.3418-1.0074-.2321-1.6533.3411-2.2935.1312-2.5256-.0191 1.342-2.0482 2.445-4.522 3.0411-6.8297.2714-1.0507.7982-3.5237.1222-4.7316a1.5641 1.5641 0 0 0-.1509-.235C21.6931.9086 19.8007.0248 17.5099.0005c-1.4947-.0158-2.7705.3461-3.1161.4794a9.449 9.449 0 0 0-.5159-.0816 8.044 8.044 0 0 0-1.3114-.1278c-1.1822-.0184-2.2038.2642-3.0498.8406-.8573-.3211-4.7888-1.645-7.2219.0788C.9359 2.1526.3086 3.8733.4302 6.3043c.0409.818.5069 3.334 1.2423 5.7436.4598 1.5065.9387 2.7019 1.4334 3.582.553.9942 1.1259 1.5933 1.7143 1.7895.4474.1491 1.1327.1441 1.8581-.7279.8012-.9635 1.5903-1.8258 1.9446-2.2069.4351.2355.9064.3625 1.39.3772a.0569.0569 0 0 0 .0004.0041 11.0312 11.0312 0 0 0-.2472.3054c-.3389.4302-.4094.5197-1.5002.7443-.3102.064-1.1344.2339-1.1464.8115-.0025.1224.0329.2309.0919.3268.2269.4231.9216.6097 1.015.6331 1.3345.3335 2.5044.092 3.3714-.6787-.017 2.231.0775 4.4174.3454 5.0874.2212.5529.7618 1.9045 2.4692 1.9043.2505 0 .5263-.0291.8296-.0941 1.7819-.3821 2.5557-1.1696 2.855-2.9059.1503-.8707.4016-2.8753.5388-4.1012.0169-.0703.0357-.1207.057-.1362.0007-.0005.0697-.0471.4272.0307a.3673.3673 0 0 0 .0443.0068l.2539.0223.0149.001c.8468.0384 1.9114-.1426 2.5312-.4308.6438-.2988 1.8057-1.0323 1.5951-1.6698zM2.371 11.8765c-.7435-2.4358-1.1779-4.8851-1.2123-5.5719-.1086-2.1714.4171-3.6829 1.5623-4.4927 1.8367-1.2986 4.8398-.5408 6.108-.13-.0032.0032-.0066.0061-.0098.0094-2.0238 2.044-1.9758 5.536-1.9708 5.7495-.0002.0823.0066.1989.0162.3593.0348.5873.0996 1.6804-.0735 2.9184-.1609 1.1504.1937 2.2764.9728 3.0892.0806.0841.1648.1631.2518.2374-.3468.3714-1.1004 1.1926-1.9025 2.1576-.5677.6825-.9597.5517-1.0886.5087-.3919-.1307-.813-.5871-1.2381-1.3223-.4796-.839-.9635-2.0317-1.4155-3.5126zm6.0072 5.0871c-.1711-.0428-.3271-.1132-.4322-.1772.0889-.0394.2374-.0902.4833-.1409 1.2833-.2641 1.4815-.4506 1.9143-1.0002.0992-.126.2116-.2687.3673-.4426a.3549.3549 0 0 0 .0737-.1298c.1708-.1513.2724-.1099.4369-.0417.156.0646.3078.26.3695.4752.0291.1016.0619.2945-.0452.4444-.9043 1.2658-2.2216 1.2494-3.1676 1.0128zm2.094-3.988-.0525.141c-.133.3566-.2567.6881-.3334 1.003-.6674-.0021-1.3168-.2872-1.8105-.8024-.6279-.6551-.9131-1.5664-.7825-2.5004.1828-1.3079.1153-2.4468.079-3.0586-.005-.0857-.0095-.1607-.0122-.2199.2957-.2621 1.6659-.9962 2.6429-.7724.4459.1022.7176.4057.8305.928.5846 2.7038.0774 3.8307-.3302 4.7363-.084.1866-.1633.3629-.2311.5454zm7.3637 4.5725c-.0169.1768-.0358.376-.0618.5959l-.146.4383a.3547.3547 0 0 0-.0182.1077c-.0059.4747-.054.6489-.115.8693-.0634.2292-.1353.4891-.1794 1.0575-.11 1.4143-.8782 2.2267-2.4172 2.5565-1.5155.3251-1.7843-.4968-2.0212-1.2217a6.5824 6.5824 0 0 0-.0769-.2266c-.2154-.5858-.1911-1.4119-.1574-2.5551.0165-.5612-.0249-1.9013-.3302-2.6462.0044-.2932.0106-.5909.019-.8918a.3529.3529 0 0 0-.0153-.1126 1.4927 1.4927 0 0 0-.0439-.208c-.1226-.4283-.4213-.7866-.7797-.9351-.1424-.059-.4038-.1672-.7178-.0869.067-.276.1831-.5875.309-.9249l.0529-.142c.0595-.16.134-.3257.213-.5012.4265-.9476 1.0106-2.2453.3766-5.1772-.2374-1.0981-1.0304-1.6343-2.2324-1.5098-.7207.0746-1.3799.3654-1.7088.5321a5.6716 5.6716 0 0 0-.1958.1041c.0918-1.1064.4386-3.1741 1.7357-4.4823a4.0306 4.0306 0 0 1 .3033-.276.3532.3532 0 0 0 .1447-.0644c.7524-.5706 1.6945-.8506 2.802-.8325.4091.0067.8017.0339 1.1742.081 1.939.3544 3.2439 1.4468 4.0359 2.3827.8143.9623 1.2552 1.9315 1.4312 2.4543-1.3232-.1346-2.2234.1268-2.6797.779-.9926 1.4189.543 4.1729 1.2811 5.4964.1353.2426.2522.4522.2889.5413.2403.5825.5515.9713.7787 1.2552.0696.087.1372.1714.1885.245-.4008.1155-1.1208.3825-1.0552 1.717-.0123.1563-.0423.4469-.0834.8148-.0461.2077-.0702.4603-.0994.7662zm.8905-1.6211c-.0405-.8316.2691-.9185.5967-1.0105a2.8566 2.8566 0 0 0 .135-.0406 1.202 1.202 0 0 0 .1342.103c.5703.3765 1.5823.4213 3.0068.1344-.2016.1769-.5189.3994-.9533.6011-.4098.1903-1.0957.333-1.7473.3636-.7197.0336-1.0859-.0807-1.1721-.151zm.5695-9.2712c-.0059.3508-.0542.6692-.1054 1.0017-.055.3576-.112.7274-.1264 1.1762-.0142.4368.0404.8909.0932 1.3301.1066.887.216 1.8003-.2075 2.7014a3.5272 3.5272 0 0 1-.1876-.3856c-.0527-.1276-.1669-.3326-.3251-.6162-.6156-1.1041-2.0574-3.6896-1.3193-4.7446.3795-.5427 1.3408-.5661 2.1781-.463zm.2284 7.0137a12.3762 12.3762 0 0 0-.0853-.1074l-.0355-.0444c.7262-1.1995.5842-2.3862.4578-3.4385-.0519-.4318-.1009-.8396-.0885-1.2226.0129-.4061.0666-.7543.1185-1.0911.0639-.415.1288-.8443.1109-1.3505.0134-.0531.0188-.1158.0118-.1902-.0457-.4855-.5999-1.938-1.7294-3.253-.6076-.7073-1.4896-1.4972-2.6889-2.0395.5251-.1066 1.2328-.2035 2.0244-.1859 2.0515.0456 3.6746.8135 4.8242 2.2824a.908.908 0 0 1 .0667.1002c.7231 1.3556-.2762 6.2751-2.9867 10.5405zm-8.8166-6.1162c-.025.1794-.3089.4225-.6211.4225a.5821.5821 0 0 1-.0809-.0056c-.1873-.026-.3765-.144-.5059-.3156-.0458-.0605-.1203-.178-.1055-.2844.0055-.0401.0261-.0985.0925-.1488.1182-.0894.3518-.1226.6096-.0867.3163.0441.6426.1938.6113.4186zm7.9305-.4114c.0111.0792-.049.201-.1531.3102-.0683.0717-.212.1961-.4079.2232a.5456.5456 0 0 1-.075.0052c-.2935 0-.5414-.2344-.5607-.3717-.024-.1765.2641-.3106.5611-.352.297-.0414.6111.0088.6356.1851z' },
+        // 达梦没有公开的单色官方图形，用自绘的椭圆 + 波浪（品牌紫）
         dm: { color: '#7b68ee', label: '达梦 DM', dm: true },
       }
 
@@ -132,28 +140,28 @@
         const broken = props?.broken === true
         const stroke = 'currentColor'
 
-        // http：云（HTTP 通道，不是数据库）
+        // http：云（HTTP 通道，不是数据库）。图形用 Lucide 的通用 cloud（ISC 许可），不自绘
         if (kind === 'http') {
           return h(
             'svg',
             {
               width: size,
               height: size,
-              viewBox: '0 0 16 16',
+              viewBox: '0 0 24 24',
               fill: 'none',
               stroke,
-              strokeWidth: 1.4,
+              strokeWidth: 1.6,
               strokeLinecap: 'round',
               strokeLinejoin: 'round',
               'aria-hidden': 'true',
             },
-            h('path', { d: 'M4.6 12.5a2.6 2.6 0 0 1-.3-5.2 3.4 3.4 0 0 1 6.5-.8 2.4 2.4 0 0 1 .3 6z' }),
+            h('path', { d: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9' }),
           )
         }
 
         const badge = KIND_BADGE[kind]
 
-        // Oracle 与未知库种：数据库圆柱
+        // 未知库种：数据库圆柱
         if (badge === undefined) {
           return h(
             'svg',
@@ -313,14 +321,56 @@
         // Electron/Windows 下原生 option 仍按系统浅色渲染（浅灰底 + 浅色字，看不清）。
         // 所以给 option 显式上色，按 data-dbc-theme 分深浅两套。
         '.dbc-select{-webkit-appearance:auto;appearance:auto;cursor:pointer;color-scheme:inherit;}',
-        '.dbc-reqbox{position:relative;display:block;min-width:0;width:100%;}',
-        '.dbc-reqbox>.dbc-reqstar{position:absolute;left:9px;top:50%;transform:translateY(-50%);',
-        'color:#ff453a;font-size:11px;line-height:1;pointer-events:none;}',
-        '.dbc-reqbox>.dbc-input{padding-left:22px;width:100%;box-sizing:border-box;}',
+        // 连接选择器：外框是控件外观，里面的 select 透明，右侧嵌权限标签
+        '.dbc-pick{position:relative;display:flex;align-items:center;background:var(--dbc-surface-strong);',
+        'border-radius:var(--dbc-radius-ctrl);overflow:hidden;}',
+        '.dbc-pick-view{display:flex;align-items:center;gap:6px;min-width:0;width:100%;padding:5px 10px;pointer-events:none;}',
+        '.dbc-pick-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+        '.dbc-pick-caret{flex:none;opacity:.55;font-size:10px;}',
+        '.dbc-pick-native{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:none;',
+        'background:transparent;color-scheme:inherit;}',
+        '.dbc-field{display:flex;align-items:center;gap:6px;min-width:0;width:100%;}',
+        // 库种下拉：自绘（原生 option 塞不进 SVG 图标），图标 + 名称 + 箭头
+        '.dbc-kinds{position:relative;min-width:0;}',
+        '.dbc-kinds-btn{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:none;}',
+        '.dbc-kinds-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+        '.dbc-kinds-backdrop{position:fixed;inset:0;z-index:55;}',
+        '.dbc-kinds-menu{position:absolute;z-index:60;top:calc(100% + 4px);left:0;right:0;max-height:280px;overflow:auto;',
+        'padding:4px;background:var(--dbc-th-bg);border:1px solid var(--dbc-separator);border-radius:var(--dbc-radius-ctrl);',
+        'box-shadow:0 12px 32px rgba(0,0,0,.45);',
+        '-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);}',
+        // 图标统一占 16×16 的槽位，避免各家图形视觉大小不一
+        '.dbc-kinds svg{flex:0 0 16px;width:16px;height:16px;}',
+        '.dbc-kinds-item{display:flex;align-items:center;gap:8px;width:100%;border:none;background:transparent;color:inherit;',
+        'padding:6px 8px;border-radius:6px;cursor:pointer;font-size:13px;font-family:inherit;text-align:left;}',
+        '.dbc-kinds-item:hover{background:var(--dbc-surface-strong);}',
+        '.dbc-kinds-item.active{color:var(--dbc-accent);font-weight:600;}',
+        // 连接表单自带的「基本 / TNS / 自定义」页签（只对支持 DSN 的库种显示）
+        '.dbc-formtabs{display:flex;gap:2px;border-bottom:1px solid var(--dbc-separator);}',
+        '.dbc-formtabs button{position:relative;border:none;background:transparent;color:inherit;opacity:.62;',
+        'padding:5px 10px 7px;font-size:12px;font-family:inherit;cursor:pointer;}',
+        '.dbc-formtabs button:hover{opacity:.9;}',
+        '.dbc-formtabs button.active{opacity:1;font-weight:600;color:var(--dbc-accent);}',
+        '.dbc-formtabs button.active::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;',
+        'border-radius:1px;background:currentColor;}',
+        '.dbc-card[data-conn-tab=tns] .tab-basic,.dbc-card[data-conn-tab=custom] .tab-basic,',
+        '.dbc-card[data-conn-tab=basic] .tab-tns,.dbc-card[data-conn-tab=custom] .tab-tns,',
+        '.dbc-card[data-conn-tab=basic] .tab-custom,.dbc-card[data-conn-tab=tns] .tab-custom{display:none;}',
+        // 基本页签下没有高级内容，整块藏掉；TNS/自定义 页签里也不再需要「高级」小标题
+        '.dbc-card[data-conn-tab=basic] .dbc-adv{display:none;}',
+        '.dbc-card[data-conn-tab=tns] .dbc-advtitle,.dbc-card[data-conn-tab=custom] .dbc-advtitle{display:none;}',
+        '.dbc-field>.dbc-input,.dbc-field>.dbc-select{flex:1 1 auto;min-width:0;width:auto;}',
+        '.dbc-field>*:not(.dbc-flabel){flex:1 1 auto;min-width:0;}',
+        // 标签按内容宽度排（不再给固定宽度），控件紧贴标签、吃掉剩余宽度
+        '.dbc-flabel{flex:0 0 auto;display:flex;gap:2px;font-size:12px;color:var(--dbc-text-secondary);white-space:nowrap;}',
+        '.dbc-fstar{color:#ff453a;}',
         '.dbc-input:disabled{opacity:.6;cursor:not-allowed;background:transparent;border:1px dashed var(--dbc-separator);}',
-        '.dbc-select option,.dbc-select optgroup{background-color:#1f1f22;color:#ececf0;}',
+        '.dbc-select option,.dbc-select optgroup,.dbc-pick-native option,.dbc-pick-native optgroup{',
+        'background-color:#1f1f22;color:#ececf0;}',
         '.dbc-root[data-dbc-theme=light] .dbc-select option,',
-        '.dbc-root[data-dbc-theme=light] .dbc-select optgroup{background-color:#fff;color:#1c1c1e;}',
+        '.dbc-root[data-dbc-theme=light] .dbc-select optgroup,',
+        '.dbc-root[data-dbc-theme=light] .dbc-pick-native option,',
+        '.dbc-root[data-dbc-theme=light] .dbc-pick-native optgroup{background-color:#fff;color:#1c1c1e;}',
         '.dbc-input.sm{padding:4px 8px;font-size:12px;}',
         '.dbc-textarea{font-family:var(--dbc-mono);font-size:12px;line-height:1.5;min-height:120px;resize:vertical;width:100%;box-sizing:border-box;}',
         // 表单高级区（DSN / Instant Client）
@@ -2167,6 +2217,8 @@
         const [status, setStatus] = useState(null)
         const [connections, setConnections] = useState([])
         const [connId, setConnId] = useState('')
+        /** 选中的分组：新建连接/分组时落到它下面。空串表示未选中（落在顶层）。 */
+        const [selectedGroup, setSelectedGroup] = useState('')
         const [checks, setChecks] = useState({})
         const [sql, setSql] = useState('')
         const [result, setResult] = useState(null)
@@ -3668,7 +3720,7 @@
           const connOptions = nodes.flatMap((node) => {
             if (node.conns.length === 0) return []
             const opts = node.conns.map((c) =>
-              h('option', { key: c.id, value: c.id }, c.broken ? c.name : c.name + '（' + c.mode + '）'),
+              h('option', { key: c.id, value: c.id }, c.name + (c.broken ? '（脚本损坏）' : '')),
             )
             return hasGroups ? [h('optgroup', { key: 'g:' + node.label, label: node.label }, opts)] : opts
           })
@@ -3678,21 +3730,34 @@
               ? { className: 'dbc-col dbc-sqldocs-head', style: { gap: '4px', alignItems: 'stretch' } }
               : { className: 'dbc-row' },
             h(
-              'select',
+              'div',
               {
-                className: 'dbc-select',
-                style: options?.vertical ? { width: '100%', maxWidth: '100%' } : undefined,
-                value: connId,
-                'aria-label': '连接',
-                onChange: (e) => setConnId(e.target.value),
+                className: 'dbc-pick',
+                style: options?.vertical ? { width: '100%' } : { flex: '1 1 200px', minWidth: 0 },
               },
-              // 未选择时必须有一个空选项：否则 connId='' 与任何 option 都不匹配，
-              // 浏览器会把第一个连接显示出来 —— 看起来像"默认替用户选了第一个"
-              h('option', { value: '' }, connections.length === 0 ? '（无连接）' : '（未选择）'),
-              connOptions,
+              // 原生 select 不能塞标签，所以：上面一层是自绘外观（名字 + 权限标签 + 箭头），
+              // 底下盖一个透明的 select 负责真正的下拉与键盘操作。
+              h(
+                'div',
+                { className: 'dbc-pick-view' },
+                h('span', { className: 'dbc-pick-name' }, current ? current.name : connections.length === 0 ? '（无连接）' : '（未选择）'),
+                current && options?.showConnMode !== false ? modeBadge(current.mode, current) : null,
+                h('span', { className: 'dbc-pick-caret', 'aria-hidden': 'true' }, '▾'),
+              ),
+              h(
+                'select',
+                {
+                  className: 'dbc-pick-native',
+                  value: connId,
+                  'aria-label': '连接',
+                  onChange: (e) => setConnId(e.target.value),
+                },
+                // 未选择时必须有一个空选项：否则 connId='' 与任何 option 都不匹配，
+                // 浏览器会把第一个连接显示出来 —— 看起来像"默认替用户选了第一个"
+                h('option', { value: '' }, connections.length === 0 ? '（无连接）' : '（未选择）'),
+                connOptions,
+              ),
             ),
-            // SQL 控制台显示的是「控制台自己的」权限，所以那里要关掉连接的模式标签
-            current && options?.showConnMode !== false ? modeBadge(current.mode, current) : null,
             extra ?? null,
           )
         }
@@ -3765,7 +3830,23 @@
             return first?.defaultPort ? { ...base, port: String(first.defaultPort) } : base
           })
           const isEdit = props.initial !== null && props.initial !== undefined
-          const patch = (part) => setForm((prev) => ({ ...prev, ...part }))
+          const patch = (part) => {
+            setFormError('')
+            setForm((prev) => ({ ...prev, ...part }))
+          }
+          /** 表单一行：左边标签（必填带红星），右边控件。 */
+          const field = (label, control, required) =>
+            h(
+              'div',
+              { className: 'dbc-field' },
+              h(
+                'span',
+                { className: 'dbc-flabel' },
+                label,
+                required ? h('span', { className: 'dbc-fstar', 'aria-hidden': 'true' }, '*') : null,
+              ),
+              control,
+            )
           // 编辑已有连接时把已保存的密码取回来填上（input type=password，显示为圆点）
           useEffect(() => {
             const id = props.initial?.id
@@ -3781,13 +3862,64 @@
           // TNS：用系统文件选择框挑 tnsnames.ora，内容在浏览器里读完就解析，
           // 选中别名后把整段 DESCRIPTION 填进 DSN（不落盘、不走宿主）
           const [tnsList, setTnsList] = useState([])
+          const [tnsAlias, setTnsAlias] = useState('')
           const [tnsMsg, setTnsMsg] = useState('')
+          // 表单自己的报错：挂在卡片里，不冒到面板顶端。
+          // （用面板的 setError 会触发父级重渲染，而表单组件是父级里定义的 → 会整体重挂、输入被清空）
+          const [formError, setFormError] = useState('')
+          const [testBusy, setTestBusy] = useState(false)
+          /** 测试连接结果：{kind:'ok'|'error', text} */
+          const [testMsg, setTestMsg] = useState(null)
+          /** 用表单当前值探活（不保存、不落脚本） */
+          const testConnection = async () => {
+            setTestBusy(true)
+            setTestMsg(null)
+            try {
+              const res = await callApi(
+                '/test',
+                {
+                  draft: true,
+                  // 编辑已有连接时带上 id：宿主若是旧版本（还没有 draft 探活），至少能测已存的那条
+                  id: isEdit ? props.initial?.id : '',
+                  driver: form.driver,
+                  host: form.host.trim(),
+                  port: form.port.trim(),
+                  service: form.service.trim(),
+                  user: form.user.trim(),
+                  password: form.password,
+                  dsn: form.dsn.trim(),
+                  thickLib: form.thickLib.trim(),
+                  url: form.url.trim(),
+                  serverId: form.serverId.trim(),
+                },
+                workspace,
+              )
+              if (res && res.ok) {
+                setTestMsg({ kind: 'ok', text: '连接成功' + (typeof res.ms === 'number' ? '（' + res.ms + ' ms）' : '') + (res.probe ? ' · ' + res.probe : '') })
+              } else if (res && res.code === 'NOT_FOUND') {
+                setTestMsg({
+                  kind: 'error',
+                  text: '宿主还是旧版本，不支持「用未保存的参数测试」。完全退出 DSH 再启动后可用',
+                })
+              } else {
+                setTestMsg({ kind: 'error', text: (res && res.error) || '连接失败' })
+              }
+            } catch (e) {
+              setTestMsg({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
+            } finally {
+              setTestBusy(false)
+            }
+          }
+          /** Oracle 这类支持 DSN 的库种：基本 / TNS / 自定义 三页（仿 DBeaver） */
+          const [formTab, setFormTab] = useState('basic')
+          const [kindOpen, setKindOpen] = useState(false)
           const pickTnsFile = async (event) => {
             const input = event?.target
             const file = input?.files?.[0]
             if (!file) return
             setTnsMsg('')
             setTnsList([])
+            setTnsAlias('')
             try {
               const text = await file.text()
               const list = parseTnsNames(text)
@@ -3816,18 +3948,27 @@
               connId = String(form.name).trim().replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '')
               if (connId === '') connId = form.driver + '_' + Date.now().toString(36)
             }
-            if (connId === '') return setError('连接 id 不能为空')
-            // 必填校验：按库种声明的字段判断，缺什么直接说清楚，别等连接测试时才报错
+            if (connId === '') return setFormError('连接 id 不能为空')
+            // 必填校验：按库种声明的字段判断，缺什么直接说清楚，别等连接测试时才报错。
+            // 填了 DSN（手工粘的描述符 / TNS 别名选出来的）时，主机/端口/服务名都可不填。
             const blank = (name) => String(form[name] ?? '').trim() === ''
+            const hasDsn = String(form.dsn ?? '').trim() !== ''
             const missing = []
-            if (has('host') && blank('host')) missing.push('主机')
-            if (has('port') && blank('port')) missing.push('端口')
-            if (has('service') && blank('service') && String(form.dsn).trim() === '') missing.push(serviceLabel)
+            // TNS / 自定义页签：先把 DSN 取到，再谈主机端口（这两页本来就不显示它们）
+            if (has('dsn') && !hasDsn && formTab === 'tns') {
+              return setFormError('请先在 TNS 页签里选一个别名（或切到「自定义」直接填 DSN）')
+            }
+            if (has('dsn') && !hasDsn && formTab === 'custom') {
+              return setFormError('「自定义」页签需要填 DSN 描述符')
+            }
+            if (has('host') && blank('host') && !hasDsn) missing.push('主机')
+            if (has('port') && blank('port') && !hasDsn) missing.push('端口')
+            if (has('service') && blank('service') && !hasDsn) missing.push(serviceLabel)
             if (has('user') && blank('user')) missing.push('用户名')
             if (has('url') && blank('url')) missing.push('接口地址')
-            if (missing.length > 0) return setError('必填项没填：' + missing.join('、'))
+            if (missing.length > 0) return setFormError('必填项没填：' + missing.join('、'))
             setSaveBusy(true)
-            setError('')
+            setFormError('')
             try {
               const body = {
                 id: connId,
@@ -3850,7 +3991,7 @@
               put('thickLib', form.thickLib.trim())
               const res = await callApi('/connections', body, workspace)
               if (!res.ok) {
-                setError(res.error ?? '保存失败')
+                setFormError(res.error ?? '保存失败')
                 return
               }
               const savedId = res.connection?.id ?? form.id
@@ -3860,21 +4001,70 @@
               setEditing(null)
               await refresh()
             } catch (e) {
-              setError(e instanceof Error ? e.message : String(e))
+              setFormError(e instanceof Error ? e.message : String(e))
             } finally {
               setSaveBusy(false)
             }
           }
           return h(
             'div',
-            { className: 'dbc-card' },
+            { className: 'dbc-card', 'data-conn-tab': has('dsn') ? formTab : 'basic' },
             h('strong', null, isEdit ? '编辑连接 · ' + props.initial.id : '新建连接'),
+            formError
+              ? h(
+                  'div',
+                  { className: 'dbc-notice error' },
+                  h('span', { className: 'dbc-notice-text' }, formError),
+                  h('button', { className: 'dbc-notice-x', title: '关闭', 'aria-label': '关闭', onClick: () => setFormError('') }, '✕'),
+                )
+              : null,
             h(
               'div',
+              // 库种 / 连接名 / 连接 ID：跟连接方式无关，任何页签都显示
               { className: 'dbc-row dbc-formgrid' },
-              h(
+              field('库种', h(
+                'div',
+                { className: 'dbc-kinds' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dbc-select dbc-kinds-btn',
+                    title: '选择数据库类型',
+                    onClick: () => setKindOpen(!kindOpen),
+                  },
+                  h(ConnIcon, { kind: form.driver, size: 16 }),
+                  h('span', { className: 'dbc-kinds-name' }, kindLabel(form.driver)),
+                  h('span', { className: 'dbc-pick-caret', 'aria-hidden': 'true' }, '▾'),
+                ),
+                kindOpen
+                  ? h('div', { className: 'dbc-kinds-backdrop', onClick: () => setKindOpen(false) })
+                  : null,
+                kindOpen
+                  ? h(
+                      'div',
+                      { className: 'dbc-kinds-menu' },
+                      (kinds.length > 0 ? kinds : []).map((k) =>
+                        h(
+                          'button',
+                          {
+                            key: k.id,
+                            type: 'button',
+                            className: 'dbc-kinds-item' + (form.driver === k.id ? ' active' : ''),
+                            onClick: () => {
+                              pickKind(k.id)
+                              setKindOpen(false)
+                            },
+                          },
+                          h(ConnIcon, { kind: k.id, size: 16 }),
+                          h('span', null, k.label),
+                        ),
+                      ),
+                    )
+                  : null,
+                h(
                 'select',
-                { className: 'dbc-select', value: form.driver, 'aria-label': '库种', onChange: (e) => pickKind(e.target.value) },
+                { className: 'dbc-select', value: form.driver, 'aria-label': '库种', style: { display: 'none' }, onChange: (e) => pickKind(e.target.value) },
                 (kinds.length > 0
   ? kinds
   : [
@@ -3886,23 +4076,42 @@
     ]).map((k) =>
                   h('option', { key: k.id, value: k.id }, k.label),
                 ),
-              ),
-              h('input', { className: 'dbc-input', placeholder: '连接名（可留空）', 'aria-label': '连接名', value: form.name, onChange: (e) => patch({ name: e.target.value }) }),
-              h('input', {
+              ))),
+              field('连接名', h('input', { className: 'dbc-input', placeholder: '可留空', 'aria-label': '连接名', value: form.name, onChange: (e) => patch({ name: e.target.value }) })),
+              field('连接 ID', h('input', {
                 className: 'dbc-input',
-                placeholder: '连接 id（可留空，自动生成）',
+                placeholder: '可留空，自动生成',
                 'aria-label': '连接 id',
                 value: form.id,
                 disabled: isEdit,
                 onChange: (e) => patch({ id: e.target.value }),
-              }),
+              })),
             ),
+            // 基本 / TNS / 自定义：只对支持 DSN 的库种显示
+            has('dsn')
+              ? h(
+                  'div',
+                  { className: 'dbc-formtabs' },
+                  [['basic', '基本'], ['tns', 'TNS'], ['custom', '自定义']].map(([id, label]) =>
+                    h(
+                      'button',
+                      {
+                        key: id,
+                        type: 'button',
+                        className: formTab === id ? 'active' : '',
+                        onClick: () => setFormTab(id),
+                      },
+                      label,
+                    ),
+                  ),
+                )
+              : null,
             has('url')
               ? h(
                   'div',
-                  { className: 'dbc-row dbc-formgrid' },
-                  h('input', { className: 'dbc-input', placeholder: '接口 URL', 'aria-label': '接口 URL', value: form.url, onChange: (e) => patch({ url: e.target.value }) }),
-                  h('input', { className: 'dbc-input', placeholder: 'serverId', 'aria-label': 'serverId', value: form.serverId, onChange: (e) => patch({ serverId: e.target.value }) }),
+                  { className: 'dbc-row dbc-formgrid tab-basic' },
+                  field('接口地址', h('input', { className: 'dbc-input', placeholder: 'http://…', 'aria-label': '接口地址', value: form.url, onChange: (e) => patch({ url: e.target.value }) }), true),
+                  field('serverId', h('input', { className: 'dbc-input', placeholder: '可留空', 'aria-label': 'serverId', value: form.serverId, onChange: (e) => patch({ serverId: e.target.value }) })),
                 )
               : h(
                   'div',
@@ -3910,39 +4119,27 @@
                   has('host') || has('port') || has('service')
                     ? h(
                         'div',
-                        { className: 'dbc-row dbc-formgrid' },
+                        // 只属于「基本」方式：TNS / 自定义 由 DSN 决定地址
+                        { className: 'dbc-row dbc-formgrid tab-basic' },
                         has('host')
-                          ? h('div', { className: 'dbc-reqbox' },
-                              h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
-                              h('input', { className: 'dbc-input', placeholder: '主机', 'aria-label': '主机（必填）', value: form.host, onChange: (e) => patch({ host: e.target.value }) }),
-                            )
+                          ? field('主机', h('input', { className: 'dbc-input', placeholder: '主机', 'aria-label': '主机（必填）', value: form.host, onChange: (e) => patch({ host: e.target.value }) }), true)
                           : null,
                         has('port')
-                          ? h('div', { className: 'dbc-reqbox' },
-                              h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
-                              h('input', { className: 'dbc-input', placeholder: spec?.defaultPort ? '端口（默认 ' + spec.defaultPort + '）' : '端口', 'aria-label': '端口（必填）', value: form.port, onChange: (e) => patch({ port: e.target.value }) }),
-                            )
+                          ? field('端口', h('input', { className: 'dbc-input', placeholder: spec?.defaultPort ? '默认 ' + spec.defaultPort : '端口', 'aria-label': '端口（必填）', value: form.port, onChange: (e) => patch({ port: e.target.value }) }), true)
                           : null,
                         has('service')
-                          ? h('div', { className: 'dbc-reqbox' },
-                              h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
-                              h('input', { className: 'dbc-input', placeholder: serviceLabel, 'aria-label': serviceLabel + '（必填）', value: form.service, onChange: (e) => patch({ service: e.target.value }) }),
-                            )
+                          ? field('服务名', h('input', { className: 'dbc-input', placeholder: serviceLabel, 'aria-label': serviceLabel + '（必填）', value: form.service, onChange: (e) => patch({ service: e.target.value }) }), true)
                           : null,
                       )
                     : null,
                   h(
                     'div',
-                    { className: 'dbc-row dbc-formgrid' },
+                    // 用户名/密码与连接方式无关：TNS 只提供网络描述符，登录仍然要账号
+                    { className: 'dbc-row dbc-formgrid tab-all' },
                     has('user')
-                      ? h('div', { className: 'dbc-reqbox' },
-                          h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
-                          h('input', { className: 'dbc-input', placeholder: '用户名', 'aria-label': '用户名（必填）', value: form.user, onChange: (e) => patch({ user: e.target.value }) }),
-                        )
+                      ? field('用户名', h('input', { className: 'dbc-input', placeholder: '用户名', 'aria-label': '用户名（必填）', value: form.user, onChange: (e) => patch({ user: e.target.value }) }), true)
                       : null,
-                    h('div', { className: 'dbc-reqbox' },
-                      h('span', { className: 'dbc-reqstar', 'aria-hidden': 'true' }, '*'),
-                    h('input', {
+                    field('密码', h('input', {
                       className: 'dbc-input',
                       type: 'password',
                       autoComplete: 'new-password',
@@ -3950,31 +4147,28 @@
                       'aria-label': '密码（必填）',
                       value: form.password,
                       onChange: (e) => patch({ password: e.target.value }),
-                    }),
-                    ),
+                    }), true),
                   ),
                 ),
-            // Agent 权限：标签和下拉挤在同一格（宽度 = 表单网格的一列）
+            // Agent 权限：和其他字段同一套排布（左标签 + 右下拉）
             h(
               'div',
-              {
-                className: 'dbc-row',
-                style: { flexWrap: 'nowrap', alignItems: 'center', width: 'calc(50% - 4px)', gap: '8px' },
-              },
-              h('span', { style: { flex: '0 0 auto', fontSize: '12px', color: 'var(--dbc-text-secondary)', whiteSpace: 'nowrap' } }, 'Agent 权限'),
-              h(
-                'select',
-                {
-                  className: 'dbc-select',
-                  style: { flex: '1 1 auto', minWidth: 0 },
-                  value: form.mode,
-                  'aria-label': 'Agent 权限',
-                  title: '模型通过 DbConsole 对这条连接的写入权限。默认只读；写需审批 = 每次在对话里问你',
-                  onChange: (e) => patch({ mode: e.target.value }),
-                },
-                h('option', { value: 'ro' }, '只读'),
-                h('option', { value: 'confirm' }, '写需审批'),
-                h('option', { value: 'rw' }, '允许写入'),
+              { className: 'dbc-row dbc-formgrid' },
+              field(
+                '权限',
+                h(
+                  'select',
+                  {
+                    className: 'dbc-select',
+                    value: form.mode,
+                    'aria-label': 'Agent 权限',
+                    title: '模型通过 DbConsole 对这条连接的写入权限。默认只读；写需审批 = 每次在对话里问你',
+                    onChange: (e) => patch({ mode: e.target.value }),
+                  },
+                  h('option', { value: 'ro' }, '只读'),
+                  h('option', { value: 'confirm' }, '写需审批'),
+                  h('option', { value: 'rw' }, '允许写入'),
+                ),
               ),
             ),
             has('dsn') || has('thickLib')
@@ -3984,9 +4178,9 @@
                   h('div', { className: 'dbc-advtitle' }, '高级（可留空）'),
                   has('dsn')
                     ? h('textarea', {
-                        className: 'dbc-input dbc-mono',
+                        className: 'dbc-input dbc-mono tab-custom',
                         rows: 3,
-                        placeholder: 'DSN：留空则按上面的 主机 / 端口 / ' + serviceLabel + ' 自动拼装',
+                        placeholder: 'DSN：整段描述符，或从 TNS 页选别名自动填入',
                         'aria-label': 'DSN',
                         value: form.dsn,
                         onChange: (e) => patch({ dsn: e.target.value }),
@@ -3995,7 +4189,7 @@
                   has('dsn')
                     ? h(
                         'div',
-                        { className: 'dbc-row', style: { flexWrap: 'nowrap', alignItems: 'center' } },
+                        { className: 'dbc-row tab-tns', style: { flexWrap: 'nowrap', alignItems: 'center' } },
                         h(
                           'label',
                           { className: 'dbc-btn sm', style: { flex: 'none', cursor: 'pointer' } },
@@ -4015,9 +4209,11 @@
                                 className: 'dbc-select',
                                 style: { flex: '1 1 auto', minWidth: 0 },
                                 'aria-label': 'TNS 别名',
-                                value: '',
+                                value: tnsAlias,
                                 onChange: (e) => {
-                                  const hit = tnsList.find((item) => item.alias === e.target.value)
+                                  const alias = e.target.value
+                                  setTnsAlias(alias)
+                                  const hit = tnsList.find((item) => item.alias === alias)
                                   if (hit) patch({ dsn: hit.descriptor })
                                 },
                               },
@@ -4030,7 +4226,7 @@
                   tnsMsg ? h('div', { className: 'dbc-muted', style: { fontSize: '11px' } }, tnsMsg) : null,
                   has('thickLib')
                     ? h('input', {
-                        className: 'dbc-input dbc-mono',
+                        className: 'dbc-input dbc-mono tab-custom',
                         placeholder: 'Instant Client 路径（thick模式）',
                         'aria-label': 'Instant Client 路径',
                         value: form.thickLib,
@@ -4039,9 +4235,26 @@
                     : null,
                 )
               : null,
+            testMsg
+              ? h(
+                  'div',
+                  { className: 'dbc-notice ' + (testMsg.kind === 'ok' ? 'ok' : 'error') },
+                  h('span', { className: 'dbc-notice-text' }, testMsg.text),
+                )
+              : null,
             h(
               'div',
               { className: 'dbc-row' },
+              h(
+                'button',
+                {
+                  className: 'dbc-btn',
+                  title: '用当前填写的参数试连一次（不保存，也不落脚本）',
+                  disabled: testBusy || saveBusy,
+                  onClick: testConnection,
+                },
+                testBusy ? '测试中…' : '测试连接',
+              ),
               h('button', { className: 'dbc-btn primary', onClick: save, disabled: saveBusy }, saveBusy ? '保存中…' : '保存'),
               h('button', { className: 'dbc-btn', onClick: props.onCancel }, '取消'),
             ),
@@ -4157,14 +4370,34 @@
         const connectionsPage = () => {
           if (editing) {
             return h(ConnFormView, {
-              initial: editing === 'new' ? null : editing.conn,
-              groupId: editing === 'new' ? (editing.groupId ?? '') : '',
+              initial: editing.conn ?? null,
+              // 新建：落到调用方给的分组（选中分组 / 选中连接的父分组）；编辑：不移动分组
+              groupId: editing.conn ? '' : (editing.groupId ?? ''),
               onCancel: () => setEditing(null),
             })
           }
           const groups = tree?.groups ?? []
           const ungrouped = tree?.connections ?? []
           const total = tree?.connections?.length ?? connections.length
+
+          /** 某个连接所在的最内层分组 id（没分组返回 ''）。 */
+          const ownerOf = (id) => {
+            const walk = (list) => {
+              for (const g of list ?? []) {
+                if ((g.connections ?? []).some((c) => c.id === id)) return g.id
+                const hit = walk(g.children ?? [])
+                if (hit !== '') return hit
+              }
+              return ''
+            }
+            return walk(groups)
+          }
+          /**
+           * 新建连接/分组的落点：
+           *   手动选中的分组优先；否则跟随当前选中的连接，落到它最近的父分组；
+           *   都没有就是顶层。
+           */
+          const createTarget = selectedGroup || (connId ? ownerOf(connId) : '')
 
           /** 新建/改名分组的内联输入条（放在工具条下方，最显眼）。 */
           const groupEditBar = groupEdit
@@ -4215,15 +4448,18 @@
                 'div',
                 {
                   className: 'dbc-trow dbc-tgroup'
+                    + (selectedGroup === group.id ? ' active' : '')
                     + (drag?.kind === 'group' && drag.id === group.id ? ' dragging' : '')
                     + (dropAt?.rowRef === 'g:' + group.id && dropAt.pos === 'before' ? ' drop-before' : '')
                     + (dropAt?.rowRef === 'g:' + group.id && dropAt.pos === 'after' ? ' drop-into' : ''),
                   style: { paddingLeft: 4 + depth * 14 + 'px' },
                   draggable: true,
+                  // 行点击 = 选中分组（同时清掉连接选中，两者互斥）；展开/折叠交给左侧三角
                   onClick: (e) => {
-                  e.stopPropagation()
-                  toggleCollapse(group.id)
-                },
+                    e.stopPropagation()
+                    setConnId('')
+                    setSelectedGroup((prev) => (prev === group.id ? '' : group.id))
+                  },
                   onDragStart: (e) => {
                     e.stopPropagation()
                     const payload = { kind: 'group', id: group.id, name: group.name }
@@ -4257,7 +4493,19 @@
                     dropOn()
                   },
                 },
-                h('button', { className: 'dbc-tarrow' + (collapsed[group.id] ? '' : ' open'), tabIndex: -1, 'aria-hidden': 'true' }, h(CaretIcon, null)),
+                h(
+                  'button',
+                  {
+                    className: 'dbc-tarrow' + (collapsed[group.id] ? '' : ' open'),
+                    title: collapsed[group.id] ? '展开分组' : '折叠分组',
+                    'aria-label': collapsed[group.id] ? '展开分组' : '折叠分组',
+                    onClick: (e) => {
+                      e.stopPropagation()
+                      toggleCollapse(group.id)
+                    },
+                  },
+                  h(CaretIcon, null),
+                ),
                 h('span', { className: 'dbc-ticon folder' }, h(FolderIcon, null)),
                 h('span', { className: 'dbc-tlabel' }, group.name),
                 h('span', { className: 'dbc-tcount' }, String(countGroupConnections(group))),
@@ -4265,9 +4513,33 @@
                 h(
                   'div',
                   { className: 'dbc-tacts' },
-                  h('button', { className: 'dbc-iconbtn', 'aria-label': '新建子分组', onClick: (e) => { e.stopPropagation(); addGroup(group.id) } }, '＋'),
-                  h('button', { className: 'dbc-iconbtn', 'aria-label': '重命名分组', onClick: (e) => { e.stopPropagation(); renameGroup(group) } }, '✎'),
-                  h('button', { className: 'dbc-iconbtn danger', 'aria-label': '删除分组', onClick: (e) => { e.stopPropagation(); deleteGroup(group) } }, '✕'),
+                  h(
+                    'button',
+                    {
+                      className: 'dbc-iconbtn',
+                      title: '重命名分组',
+                      'aria-label': '重命名分组',
+                      onClick: (e) => { e.stopPropagation(); renameGroup(group) },
+                    },
+                    h('span', { className: 'dbc-flip', 'aria-hidden': 'true' }, '✎'),
+                  ),
+                  h(
+                    'button',
+                    {
+                      className: 'dbc-iconbtn danger',
+                      title: '删除分组（可选只删分组或连连接一起删）',
+                      'aria-label': '删除分组',
+                      onClick: (e) => { e.stopPropagation(); deleteGroup(group) },
+                    },
+                    h(
+                    'svg',
+                    { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+                    h('path', { d: 'M4 7h16' }),
+                    h('path', { d: 'M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2' }),
+                    h('path', { d: 'M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12' }),
+                    h('path', { d: 'M10 11v6M14 11v6' }),
+                  ),
+                  ),
                 ),
               ),
               collapsed[group.id]
@@ -4322,6 +4594,7 @@
                 draggable: true,
                 onClick: (e) => {
                   e.stopPropagation()
+                  setSelectedGroup('')
                   setConnId(conn.id)
                 },
                 onDragStart: (e) => {
@@ -4448,7 +4721,14 @@
 
           return h(
             'div',
-            { className: 'dbc-card', style: { gap: '6px' }, onClick: () => setConnId('') },
+            {
+              className: 'dbc-card',
+              style: { gap: '6px' },
+              onClick: () => {
+                setConnId('')
+                setSelectedGroup('')
+              },
+            },
             h(
               'div',
               {
@@ -4458,8 +4738,26 @@
                   if (e.target.closest && e.target.closest('button')) e.stopPropagation()
                 },
               },
-              h('button', { className: 'dbc-iconbtn', 'aria-label': '新建连接', onClick: () => setEditing({ conn: null, groupId: '' }) }, '＋ 新建连接'),
-              h('button', { className: 'dbc-iconbtn', 'aria-label': '新建分组', onClick: () => addGroup('') }, '🗀 新建分组'),
+              h(
+                'button',
+                {
+                  className: 'dbc-iconbtn',
+                  title: createTarget ? '新建连接（落在分组 ' + createTarget + ' 下）' : '新建连接（落在顶层）',
+                  'aria-label': '新建连接',
+                  onClick: () => setEditing({ conn: null, groupId: createTarget }),
+                },
+                '＋ 新建连接',
+              ),
+              h(
+                'button',
+                {
+                  className: 'dbc-iconbtn',
+                  title: createTarget ? '在分组 ' + createTarget + ' 下新建子分组' : '新建分组（落在顶层）',
+                  'aria-label': '新建分组',
+                  onClick: () => addGroup(createTarget),
+                },
+                '🗀 新建分组',
+              ),
               h('button', { className: 'dbc-iconbtn', 'aria-label': '刷新连接目录', onClick: refresh }, '⟳ 刷新'),
             ),
             groupEditBar,
@@ -4970,7 +5268,25 @@
 
         const bodyOf = {
           connections: connectionsPage,
-          browse: () => h('div', { className: 'dbc-card' }, connPicker(), browseInner()),
+          browse: () =>
+            h(
+              'div',
+              { className: 'dbc-card' },
+              connPicker(
+                h(
+                  'button',
+                  {
+                    className: 'dbc-btn sm',
+                    style: { flex: 'none' },
+                    title: '重新读取当前连接的表清单',
+                    onClick: loadSchemas,
+                    disabled: browseBusy || !attach || !dialect,
+                  },
+                  browseBusy ? '读取中…' : '读取表清单',
+                ),
+              ),
+              browseInner(),
+            ),
           sql: sqlPage,
         }
         /** 数据浏览页在连接选择行之下再放内容：工具栏 / 结构区 / 数据区 纵向排列。 */
@@ -4997,16 +5313,6 @@
           const toolbar = h(
             'div',
             { className: 'dbc-row', key: 'bar', style: { flexWrap: 'nowrap' } },
-            h(
-              'button',
-              {
-                className: 'dbc-btn sm',
-                style: { flex: 'none' },
-                onClick: loadSchemas,
-                disabled: browseBusy || !attach || !dialect,
-              },
-              browseBusy ? '读取中…' : '读取表清单',
-            ),
             // 未知库种（没有数据字典实现）时给一句可见说明 —— 否则只能对着一个灰按钮猜原因
             !attach || dialect
               ? null
@@ -5450,7 +5756,10 @@
             className: 'dbc-root',
             'data-dbc-theme': theme,
             onClick: (e) => {
-              if (e.target === e.currentTarget) setConnId('')
+              if (e.target === e.currentTarget) {
+                setConnId('')
+                setSelectedGroup('')
+              }
             },
           },
           h(
