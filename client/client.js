@@ -2302,8 +2302,7 @@
           const th = event.currentTarget ? event.currentTarget.parentElement : null
           const startX = event.clientX
           const startW = th ? Math.round(th.getBoundingClientRect().width) : 120
-          // 开拖前把「当前所有可见列」的实际宽度快照下来，一次补齐，
-          // 这样切到 fixed 布局时不会有列没宽度（那正是之前被挤扁的原因）
+          // 开拖前快照所有可见列的实际宽度，切 fixed 布局时才不会缺列宽
           let latest = { ...colWidths }
           if (th && th.parentElement) {
             const cells = Array.from(th.parentElement.children)
@@ -2533,8 +2532,7 @@
                         const ci = at(name)
                         const value = row[ci]
                         const isNull = value === null || value === undefined
-                        // NULL 不写字（只靠黄绿底色区分）；空串与 NULL 的区别看悬浮提示。
-                        // 之前显示灰字 NULL 太吵，一行里全是 NULL 时几乎盖住真实数据。
+                        // NULL 不写字（只靠底色区分）；空串与 NULL 看悬浮提示。
                         const full = isNull ? '' : cellText(value)
                         // 大字段只渲染开头，避免一张表把面板拖死
                         const display = isNull ? '' : full.length > CELL_MAX_CHARS ? full.slice(0, CELL_MAX_CHARS) + '…' : full
@@ -3991,12 +3989,7 @@
         /** 候选浮层：{ list, index, x, y } */
         const [sqlSuggest, setSqlSuggest] = useState(null)
         /** 执行报错在编辑器里标出来的位置（红波浪线）：{ word, range, code, message } */
-        /**
-         * 缩写替换表。
-         * 读写必须用同一套规则（parseShortcutFile ↔ stringifyShortcuts）：
-         * 之前写用 `k = v`、读却用一个不 trim 的旧解析器，自己写出去的自己读回来
-         * 值就多了个前导空格，展开出来就成了「 SELECT * FROM 」。
-         */
+        /** 缩写替换表：读写必须同一套规则（parseShortcutFile ↔ stringifyShortcuts），否则自己写出的值读回来会多前导空格。 */
         const [replacePairs, setReplacePairs] = useState(() => {
           try {
             const saved = window.localStorage.getItem('dsh-db-console.autoReplace')
@@ -4208,13 +4201,7 @@
          * 数据浏览页虽然也有 tables/columns，但那是「当前选中的那张表」，
          * 而这里要的是「库里有啥、每张表有啥列」，所以单独维护一份。
          */
-        /**
-         * **按连接隔离**的对象清单：connId → { owner, tables }。
-         *
-         * 以前这里的表清单是全局单份，多数据源时会混 —— 在 A 库读完表清单、切到 B 库，
-         * 提示里还是 A 库的表。现在 key 是连接 id，每个连接各存一份；
-         * 列缓存 `sqlColumns` 用 cacheKey(connId, name) 也早就隔离了。两边一致。
-         */
+        /** 按连接隔离的对象清单：connId → { owner, tables }；列缓存同样用 cacheKey(connId, name) 隔离。 */
         const [sqlObjectsByConn, setSqlObjectsByConn] = useState({})
         const sqlObjects = sqlObjectsByConn[attach] ?? { owner: '', tables: [] }
         const sqlTables = sqlObjects.tables
@@ -5985,10 +5972,6 @@
                   )
                 : null,
                 ),
-                // 右列与编辑器行**在这里不闭合** —— 下面的拖动条 / 设置 / 分页条 / 结果表
-                // 都归到右列里，这样结果区不会横跨左侧窗口列表（闭合在结果表之后）。
-            // 编辑器高度由 flex:1 决定，不再需要它自己的拖动条 ——
-            // 调高度只走结果表上方那条（拖它、编辑器自动让位，两块始终贴满卡片）。
             // 缩写替换表配置（存 localStorage）
             showSettings
               ? [
