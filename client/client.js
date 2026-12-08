@@ -2266,6 +2266,9 @@
       const UNIFY_CSS = [
         '.dbc-root, .dbc-root *{font-size:13px !important;}',
         '.dbc-root svg{width:16px;height:16px;}',
+        // 徽标 / 表头 / 行号 / 次要提示：比正文小一号
+        '.dbc-root .dbc-badge,.dbc-root .dbc-table th,.dbc-root .dbc-th-rowno,.dbc-root .dbc-cell-rowno,',
+        '.dbc-root .dbc-muted,.dbc-root .dbc-tcount,.dbc-root .dbc-sqldoc-conn{font-size:12px !important;}',
       ].join('')
 
       /** 滚动容器：统一挂 .dbc-scrollbox（原生滚动条，稳定优先）。 */
@@ -3107,12 +3110,17 @@
           }
         })
         const docsBoxRef = useRef(null)
-        const startDocsResize = (event) =>
-          dragSize(event, {
+        const startDocsResize = (event) => {
+          // 上限按容器实际宽度算：右侧编辑器至少留 220px（+8px 分隔条），窄面板下不挤没
+          const box = docsBoxRef.current
+          const parent = box && box.parentElement ? box.parentElement : null
+          const parentW = parent ? parent.getBoundingClientRect().width : 600
+          const maxW = Math.max(160, Math.round(parentW) - 228)
+          return dragSize(event, {
             boxRef: docsBoxRef,
             read: () => docsWidth,
             min: 120,
-            max: 420,
+            max: maxW,
             axis: 'x',
             onLive: (w) => setDocsWidth(w),
             onDone: (w) => {
@@ -3124,6 +3132,7 @@
               }
             },
           })
+        }
         const startEditorResize = (event) =>
           dragSize(event, {
             boxRef: editorBoxRef,
@@ -5744,7 +5753,12 @@
                 'div',
                 // 高度由 align-items:stretch 撑满整行；右列高度 = 数据源行 + 操作行 + 固定 220px 的编辑器，
                 // 所以窗口列表自然和编辑器区域同高，剩下的高度留给下面的常驻结果区。
-                { className: 'dbc-sqldocs', ref: docsBoxRef, style: { flex: '0 0 auto', width: docsWidth + 'px' } },
+                {
+                  className: 'dbc-sqldocs',
+                  ref: docsBoxRef,
+                  // 最小 120；右侧编辑器至少留 220（228 = 220 + 8px 分隔条），窄面板下不把它挤没
+                  style: { flex: '0 0 auto', width: docsWidth + 'px', minWidth: '120px', maxWidth: 'calc(100% - 228px)' },
+                },
                 // 「+ 新建」放在左上角，固定住不跟着列表滚
                 h('button', { className: 'dbc-btn sm dbc-sqldocs-add', onClick: addDoc }, '+ 新建'),
                 // 只有窗口列表滚动
@@ -5799,7 +5813,7 @@
                 // dbc-sqlcol：竖排 + 吃掉行内剩余高度，末位的结果表再吃掉它的剩余
                 {
                   className: 'dbc-sqlcol',
-                  style: { minWidth: 0 },
+                  style: { minWidth: '220px' },
                 },
                 // 当前窗口的数据源（放右边，跟编辑器走）+ 只读切换 + 地址
                 connPicker(
