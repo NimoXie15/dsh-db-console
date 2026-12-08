@@ -260,6 +260,8 @@
         '--dbc-radius-card:12px;--dbc-radius-ctrl:8px;--dbc-radius-pill:6px;',
         '--dbc-ease:cubic-bezier(.25,.1,.25,1);',
         '--dbc-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;',
+        // 编辑器光标：textarea 的文字是透明的，caret-color 不能用 currentColor（会跟着一起透明）
+        '--dbc-caret:rgba(235,235,245,.92);',
         'font-size:13px;line-height:1.45;display:flex;flex-direction:column;gap:10px;',
         'padding:16px;height:100%;box-sizing:border-box;overflow-y:auto;}',
         // 主题跟随：.dbc-root 上由 JS 打 data-dbc-theme（读宿主实际背景亮度，不是系统主题）
@@ -274,6 +276,7 @@
         '--dbc-text-secondary:rgba(60,60,67,.66);',
         '--dbc-danger:#d70015;--dbc-success:#248a3d;--dbc-warning:#b25000;',
         '--dbc-th-bg:rgba(255,255,255,.86);',
+        '--dbc-caret:rgba(0,0,0,.85);',
         '}',
         // 页签条对齐 DSH 自己的页签（对话/轨迹/上下文）：
         //   DSH 没有把界面色暴露成 CSS 变量（扫遍 asar 只有 --dsh-boot-* / --dsh-scrollbar-*），
@@ -656,7 +659,7 @@
         'font-family:var(--dbc-mono);font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;',
         'background:transparent;color:inherit;}',
         '.dbc-sqlarea{position:relative;width:100%;height:100%;padding:8px 10px;border:none;',
-        'outline:none;resize:none;background:transparent;color:transparent;caret-color:currentColor;',
+        'outline:none;resize:none;background:transparent;color:transparent;caret-color:var(--dbc-caret);',
         'font-family:var(--dbc-mono);font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;}',
         '.dbc-sqlarea::selection{background:rgba(10,91,211,.22);}',
         '.dbc-sqlarea::placeholder{color:var(--dbc-text-secondary);}',
@@ -665,6 +668,13 @@
         'text-underline-offset:2px;}',
         '.dbc-sqlerrbar{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dbc-danger);}',
         '.dbc-sqlerrbar b{font-family:var(--dbc-mono);}',
+        // 多语句结果标签：一条语句一个，点着切换
+        '.dbc-restabs{display:flex;gap:4px;flex-wrap:wrap;}',
+        '.dbc-restab{border:none;background:var(--dbc-surface);color:inherit;border-radius:var(--dbc-radius-pill);',
+        'padding:2px 8px;font-size:11px;font-family:var(--dbc-mono);cursor:pointer;opacity:.72;',
+        'white-space:nowrap;transition:opacity .15s var(--dbc-ease);}',
+        '.dbc-restab:hover{opacity:1;}',
+        '.dbc-restab.active{background:var(--dbc-accent);color:#fff;opacity:1;}',
         // 高亮配色表
         '.dbc-hlgrid{display:grid;grid-template-columns:auto auto auto auto 1fr 1fr;gap:4px 8px;align-items:center;',
         'font-size:11px;}',
@@ -1460,6 +1470,60 @@
         ['custom', '自定义'],
       ]
 
+      /**
+       * 高亮配色按主题分开存：深色、浅色各一把键。
+       *
+       * 旧版只有一份 `dsh-db-console.hlStyle`，且默认色是给白底编辑器调的
+       * （符号 #11077a / 字符串 #2c1af4）。深色主题下沿用这套就会变成
+       * 深字压深底 —— 所以旧键只沿用「开关」与「自定义关键字」，
+       * 颜色回到当前主题的默认值。
+       */
+      const HL_STORE_KEY = (mode) => 'dsh-db-console.hlStyle.' + (mode === 'light' ? 'light' : 'dark')
+      const HL_LEGACY_KEY = 'dsh-db-console.hlStyle'
+
+      /** 与当前主题默认值逐类合并：存档里缺的字段不会把默认值覆盖成 undefined。 */
+      const mergeHlStyle = (fallback, saved) => {
+        const out = { ...fallback }
+        if (!saved || typeof saved !== 'object') return out
+        if (typeof saved.enabled === 'boolean') out.enabled = saved.enabled
+        if (Array.isArray(saved.customWords)) out.customWords = saved.customWords.map(String)
+        for (const [kind] of HL_KINDS) {
+          const cfg = saved[kind]
+          if (!cfg || typeof cfg !== 'object') continue
+          out[kind] = {
+            color: typeof cfg.color === 'string' ? cfg.color : fallback[kind].color,
+            bg: typeof cfg.bg === 'string' ? cfg.bg : fallback[kind].bg,
+            bold: !!cfg.bold,
+            italic: !!cfg.italic,
+          }
+        }
+        return out
+      }
+
+      /** 读当前主题那套配色；没有就迁移旧键（只保留开关与自定义关键字）。 */
+      const loadHlStyle = (mode) => {
+        const fallback = defaultHlStyle(mode)
+        try {
+          const raw = window.localStorage.getItem(HL_STORE_KEY(mode))
+          if (raw) return mergeHlStyle(fallback, JSON.parse(raw))
+          const legacyRaw = window.localStorage.getItem(HL_LEGACY_KEY)
+          if (legacyRaw) {
+            const old = JSON.parse(legacyRaw)
+            const kept = {
+              ...fallback,
+              enabled: old?.enabled !== false,
+              customWords: Array.isArray(old?.customWords) ? old.customWords.map(String) : [],
+            }
+            window.localStorage.setItem(HL_STORE_KEY(mode), JSON.stringify(kept))
+            window.localStorage.removeItem(HL_LEGACY_KEY)
+            return kept
+          }
+        } catch {
+          // localStorage 不可用或值损坏：直接用当前主题默认
+        }
+        return fallback
+      }
+
       const escHtml = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
       /**
@@ -1602,6 +1666,77 @@
         const start = m.index + m[1].length
         return { start, end: start + m[2].length }
       }
+
+      /**
+       * 按分号把脚本拆成多条语句（引号、行注释、块注释里的分号不算）。
+       *
+       * 为什么要拆：host 的 classify() 见到「多语句」会保守地整段判成写
+       * （防 `SELECT 1; DELETE ...` 这类一次执行完的写法），于是只读连接上
+       * 两条 SELECT 也会被当成写拒绝。面板一次执行多条时逐条送过去，
+       * 每条独立判定 —— 只读的多条 SELECT 能跑，写语句照样被拦。
+       *
+       * PL/SQL 匿名块（BEGIN / DECLARE ... END;）不在这里处理：调用方看到
+       * 这类语句会退回「整段执行」，交给原来的判定。
+       *
+       * 返回 [{ text, start, end }]；start/end 是这条语句在原文里的绝对位置，
+       * 执行报错要画红线时用得到。
+       */
+      const splitSqlStatements = (sql) => {
+        const text = String(sql ?? '')
+        const out = []
+        let from = 0
+        let i = 0
+        while (i < text.length) {
+          const ch = text[i]
+          if (ch === "'" || ch === '"' || ch === '`') {
+            const quote = ch
+            i += 1
+            while (i < text.length) {
+              if (text[i] === quote) {
+                if (text[i + 1] === quote) {
+                  i += 2
+                  continue
+                }
+                i += 1
+                break
+              }
+              i += 1
+            }
+            continue
+          }
+          if (ch === '-' && text[i + 1] === '-') {
+            while (i < text.length && text[i] !== '\n') i += 1
+            continue
+          }
+          if (ch === '/' && text[i + 1] === '*') {
+            const closed = text.indexOf('*/', i + 2)
+            i = closed === -1 ? text.length : closed + 2
+            continue
+          }
+          if (ch === ';') {
+            const raw = text.slice(from, i)
+            const lead = raw.length - raw.trimStart().length
+            const body = raw.trim()
+            if (body !== '') out.push({ text: body, start: from + lead, end: i })
+            from = i + 1
+          }
+          i += 1
+        }
+        const tailRaw = text.slice(from)
+        const tailLead = tailRaw.length - tailRaw.trimStart().length
+        const tail = tailRaw.trim()
+        if (tail !== '') out.push({ text: tail, start: from + tailLead, end: text.length })
+        return out
+      }
+
+      /** 多语句执行的汇总文案：第几条、返回多少行 / 影响多少行。 */
+      const summaryOfResults = (results) =>
+        results
+          .map((item, index) => {
+            if (item.columns) return '第 ' + (index + 1) + ' 条 ' + (item.rows ?? []).length + ' 行'
+            return '第 ' + (index + 1) + ' 条影响 ' + (item.affectedRows ?? 0) + ' 行'
+          })
+          .join(' · ')
 
       /**
        * PL/SQL Developer 的 shortcuts.txt：`缩写 = 展开`。
@@ -2518,6 +2653,12 @@
         const FETCH_CHUNK = 500
         /** 已取回的行 + 是否已经到底。 */
         const [rowCache, setRowCache] = useState({ rows: [], done: true })
+        /**
+         * 一次执行多条语句时，每条结果各留一份（结果区顶部出「结果 1 / 结果 2 …」标签）。
+         * 单语句执行时这里是空数组，结果仍走上面的 result + rowCache。
+         */
+        const [batchResults, setBatchResults] = useState([])
+        const [activeBatch, setActiveBatch] = useState(0)
 
         // ── SQL 控制台多窗口 ──────────────────────────────────────────────
         /**
@@ -2536,6 +2677,8 @@
           mode: 'ro',
           error: '',
           notice: '',
+          batch: [],
+          activeBatch: 0,
         })
         const [sqlDocs, setSqlDocs] = useState(() => [newSqlDoc('')])
         const [activeDoc, setActiveDoc] = useState(0)
@@ -2551,6 +2694,8 @@
           mode: sqlMode,
           error,
           notice,
+          batch: batchResults,
+          activeBatch,
         })
 
         /** 把当前编辑区写回第 activeDoc 个文档（同步算出新数组，避免 setState 排队覆盖）。 */
@@ -2567,6 +2712,8 @@
           setSql(target.sql ?? '')
           setResult(target.result ?? null)
           setRowCache({ rows: target.rows ?? [], done: target.done ?? true })
+          setBatchResults(target.batch ?? [])
+          setActiveBatch(target.activeBatch ?? 0)
           setResultPage(target.page ?? 1)
           setSqlMode(target.mode ?? 'ro')
           setError(target.error ?? '')
@@ -2599,6 +2746,8 @@
           setSql('')
           setResult(null)
           setRowCache({ rows: [], done: true })
+          setBatchResults([])
+          setActiveBatch(0)
           setResultPage(1)
           setError('')
           setNotice('')
@@ -2623,6 +2772,8 @@
             setSql(t.sql ?? '')
             setResult(t.result ?? null)
             setRowCache({ rows: t.rows ?? [], done: t.done ?? true })
+            setBatchResults(t.batch ?? [])
+            setActiveBatch(t.activeBatch ?? 0)
             setResultPage(t.page ?? 1)
             setSqlMode(t.mode ?? 'ro')
             setError(t.error ?? '')
@@ -2740,11 +2891,60 @@
             // 已经取到哪了：追加时从缓存末尾接着取，否则从头开始
             const offset = append ? rowCache.rows.length : 0
             // 读语句就只取这一段（分页下推）；别的语句原样送过去
-            const chunk = buildPagedSql(statement, offset, FETCH_CHUNK + 1)
+            // 多条普通语句：拆开逐条执行（见 splitSqlStatements 的注释）。
+            // PL/SQL 匿名块不拆，退回原来的「整段执行」。
+            const pieces = splitSqlStatements(statement)
+            const multi =
+              pieces.length > 1 && pieces.every((item) => !/^\s*(?:BEGIN|DECLARE)\b/i.test(item.text))
+            const chunk = multi ? null : buildPagedSql(statement, offset, FETCH_CHUNK + 1)
+            // 单语句走原来的单结果路径：把上一次多语句留下的标签清掉
+            if (!multi) {
+              setBatchResults([])
+              setActiveBatch(0)
+            }
             setBusy(true)
             setError('')
             setNotice('')
             try {
+              if (multi) {
+                // 逐条跑：某条失败就停在这条，红线画到它身上
+                const done = []
+                for (let index = 0; index < pieces.length; index += 1) {
+                  const one = pieces[index]
+                  const res = await callApi(
+                    '/execute',
+                    { id: attach, sql: one.text, challengeId, mode: sqlMode },
+                    workspace,
+                  )
+                  if (!res.ok) {
+                    setPending(null)
+                    const message = res.error ?? res.code ?? '执行失败'
+                    setError('第 ' + (index + 1) + ' 条：' + condenseSqlError(message))
+                    setErrorRaw(message)
+                    const parsed = parseSqlError(message)
+                    const hit = parsed.word === '' ? null : findWordRange(one.text, parsed.word)
+                    // 高亮层认的是整段编辑器的偏移，所以要加上这条语句的起点
+                    const range = hit === null ? null : { start: one.start + hit.start, end: one.start + hit.end }
+                    setSqlError(range === null ? null : { word: parsed.word, range, code: parsed.code, message })
+                    setNotice(done.length === 0 ? '' : '前 ' + done.length + ' 条已执行：' + summaryOfResults(done))
+                    return
+                  }
+                  done.push(res)
+                }
+                // 每条结果都留着：结果区顶部出「结果 1 / 结果 2 …」标签，点着看
+                const items = done.map((res, index) => ({ sql: pieces[index].text, result: res }))
+                setBatchResults(items)
+                // 默认停在最后一条有列的结果（和单结果时的直觉一致）
+                const lastWithColumns = items.reduce((hit, item, index) => (item.result.columns ? index : hit), -1)
+                setActiveBatch(lastWithColumns === -1 ? 0 : lastWithColumns)
+                setResult(null)
+                setRowCache({ rows: [], done: true })
+                setResultPage(1)
+                setPending(null)
+                setSqlError(null)
+                setNotice(pieces.length + ' 条语句执行完成 · ' + summaryOfResults(done))
+                return
+              }
               // mode 传的是**控制台自己的**权限（ro / rw），与连接管理里给 AI 的那个无关
               const res = await callApi(
                 '/execute',
@@ -3232,16 +3432,11 @@
         const formatRules = DEFAULT_FORMAT_RULES
         /** 语法高亮配色（textarea 文字透明，颜色由下面垫的高亮层显示）。 */
         const hlRef = useRef(null)
-        const [hlStyle, setHlStyle] = useState(() => {
-          try {
-            const fallback = defaultHlStyle(theme)
-            const saved = window.localStorage.getItem('dsh-db-console.hlStyle')
-            // 旧版本存的是浅色那套；深色主题下把纯黑/纯白换成深色默认值，否则字看不见
-            return saved ? { ...fallback, ...JSON.parse(saved) } : fallback
-          } catch {
-            return defaultHlStyle(theme)
-          }
-        })
+        const [hlStyle, setHlStyle] = useState(() => loadHlStyle(theme))
+        // 切深浅主题时换成该主题自己那套：两套分开存，避免深色底配浅色字
+        useEffect(() => {
+          setHlStyle(loadHlStyle(theme))
+        }, [theme])
         /**
          * 「设置」面板：语法高亮 / 美化规则 / 缩写替换都收在这里。
          * 执行放编辑器右上角，设置类的东西不该和它挤在同一条工具栏上。
@@ -3253,7 +3448,7 @@
         const saveHlStyle = (next) => {
           setHlStyle(next)
           try {
-            window.localStorage.setItem('dsh-db-console.hlStyle', JSON.stringify(next))
+            window.localStorage.setItem(HL_STORE_KEY(theme), JSON.stringify(next))
           } catch {
             // localStorage 不可用就算了
           }
@@ -4862,15 +5057,22 @@
 
         // ── SQL 控制台 ───────────────────────────────────────────
         const sqlPage = () => {
+          // 多语句执行时按「结果 1 / 结果 2 …」分标签，每条结果各自分页
+          const batchItem =
+            batchResults.length > 0
+              ? batchResults[Math.min(Math.max(0, activeBatch), batchResults.length - 1)]
+              : null
+          const visibleResult = batchItem ? batchItem.result : result
+          const visibleRows = batchItem ? (batchItem.result?.rows ?? []) : rowCache.rows
           // 翻页在**已取回的缓存**里切，不查库；只有翻过缓存末尾才需要「加载更多」
-          const pageCount = Math.max(1, Math.ceil(rowCache.rows.length / resultPageSize))
+          const pageCount = Math.max(1, Math.ceil(visibleRows.length / resultPageSize))
           const safePage = Math.min(Math.max(1, resultPage), pageCount)
-          const pageRows = rowCache.rows.slice((safePage - 1) * resultPageSize, safePage * resultPageSize)
-          const pageResult = result ? { ...result, rows: pageRows, rowCount: pageRows.length } : result
+          const pageRows = visibleRows.slice((safePage - 1) * resultPageSize, safePage * resultPageSize)
+          const pageResult = visibleResult ? { ...visibleResult, rows: pageRows, rowCount: pageRows.length } : visibleResult
           return h(
             'div',
             // 卡片撑满面板；has-result 时编辑器不再撑满（结果表按固定高度加在下面）
-            { className: 'dbc-card dbc-card-fill' + (result ? ' has-result' : '') },
+            { className: 'dbc-card dbc-card-fill' + (visibleResult && visibleResult.columns ? ' has-result' : '') },
             h(
               'div',
               { className: 'dbc-row', style: { alignItems: 'stretch', gap: '8px', flexWrap: 'nowrap' } },
@@ -5224,8 +5426,54 @@
                   ),
                 )
               : null,
+            // 多语句结果标签：一条语句一个标签，点着切换（单语句执行时不显示）
+            batchResults.length > 1
+              ? h(
+                  'div',
+                  { className: 'dbc-restabs' },
+                  batchResults.map((item, index) =>
+                    h(
+                      'button',
+                      {
+                        key: index,
+                        className: 'dbc-restab' + (index === activeBatch ? ' active' : ''),
+                        title: item.sql ?? '',
+                        onClick: () => {
+                          setActiveBatch(index)
+                          setResultPage(1)
+                        },
+                      },
+                      '结果 ' +
+                        (index + 1) +
+                        '（' +
+                        (item.result.columns
+                          ? (item.result.rows ?? []).length + ' 行'
+                          : '影响 ' + (item.result.affectedRows ?? 0) + ' 行') +
+                        '）',
+                    ),
+                  ),
+                )
+              : null,
+            // 选中的那条是写语句（没有结果列）：只报影响行数，不出表
+            batchItem && !batchItem.result.columns
+              ? h(
+                  'div',
+                  { className: 'dbc-row' },
+                  h(
+                    'span',
+                    { className: 'dbc-mono dbc-muted', style: { fontSize: '11px' } },
+                    '第 ' +
+                      (activeBatch + 1) +
+                      ' 条：' +
+                      (batchItem.result.message ?? '执行完成') +
+                      (batchItem.result.affectedRows === undefined
+                        ? ''
+                        : '（影响 ' + batchItem.result.affectedRows + ' 行）'),
+                  ),
+                )
+              : null,
             // 结果分页条：翻页只在**已取回的缓存**里切（不查库）；缓存用尽才「加载更多」
-            result
+            visibleResult && visibleResult.columns
               ? h(
                   'div',
                   { className: 'dbc-row', style: { flexWrap: 'nowrap' } },
@@ -5237,9 +5485,9 @@
                       ' / ' +
                       pageCount +
                       ' 页 · 已取 ' +
-                      rowCache.rows.length +
+                      visibleRows.length +
                       ' 行' +
-                      (rowCache.done ? '' : '＋'),
+                      (!batchItem && !rowCache.done ? '＋' : ''),
                   ),
                   h(
                     'button',
@@ -5261,8 +5509,8 @@
                     },
                     '下一页 ›',
                   ),
-                  // 只有这里会真的去查库：把下一段追加进缓存
-                  rowCache.done
+                  // 只有这里会真的去查库：把下一段追加进缓存（多语句结果没有「加载更多」）
+                  batchItem || rowCache.done
                     ? null
                     : h(
                         'button',
@@ -5292,7 +5540,7 @@
                 )
               : null,
             // 结果表高度可拖：固定初始值 + 用户自己调，不去算剩余空间
-            result
+            visibleResult && visibleResult.columns
               ? h('div', {
                   className: 'dbc-dragbar',
                   style: { margin: '0' },
@@ -5301,7 +5549,7 @@
                   onDoubleClick: () => setResultHeight(360),
                 })
               : null,
-            result
+            visibleResult && visibleResult.columns
               ? h(DataTable, {
                   result: pageResult,
                   tall: true,
