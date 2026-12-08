@@ -1057,6 +1057,13 @@
        * 各方言的常用关键字（在通用 SQL_KEYWORDS 之上追加）。
        * 只放「这个库特有、且写 SQL 时高频」的词，避免把候选池撑得太大。
        */
+      /** PostgreSQL 关键字：驱动 id 可能是 postgres，也可能是 postgresql，共用同一份。 */
+      const PG_KEYWORDS = [
+        'LIMIT', 'OFFSET', 'ILIKE', 'RETURNING', 'SERIAL', 'BIGSERIAL',
+        'ON CONFLICT', 'DO UPDATE', 'DISTINCT ON', 'LATERAL', 'WITH RECURSIVE',
+        'NOW()', 'COALESCE', 'NULLIF', 'GENERATE_SERIES', 'SHOW TABLES',
+      ]
+
       const DIALECT_KEYWORDS = {
         oracle: [
           'ROWNUM', 'ROWID', 'LEVEL', 'SYSDATE', 'SYSTIMESTAMP', 'DUAL',
@@ -1081,16 +1088,8 @@
           'NOW()', 'CURDATE()', 'IFNULL', 'DATE_FORMAT', 'GROUP_CONCAT',
           'ON DUPLICATE KEY UPDATE', 'REPLACE INTO', 'SHOW TABLES', 'DESCRIBE',
         ],
-        postgres: [
-          'LIMIT', 'OFFSET', 'ILIKE', 'RETURNING', 'SERIAL', 'BIGSERIAL',
-          'ON CONFLICT', 'DO UPDATE', 'DISTINCT ON', 'LATERAL', 'WITH RECURSIVE',
-          'NOW()', 'COALESCE', 'NULLIF', 'GENERATE_SERIES', 'SHOW TABLES',
-        ],
-        postgresql: [
-          'LIMIT', 'OFFSET', 'ILIKE', 'RETURNING', 'SERIAL', 'BIGSERIAL',
-          'ON CONFLICT', 'DO UPDATE', 'DISTINCT ON', 'LATERAL', 'WITH RECURSIVE',
-          'NOW()', 'COALESCE', 'NULLIF', 'GENERATE_SERIES', 'SHOW TABLES',
-        ],
+        postgres: PG_KEYWORDS,
+        postgresql: PG_KEYWORDS,
       }
 
       const SQL_FUNCTIONS = [
@@ -2259,7 +2258,7 @@
       }
 
       /** 滚动容器：统一挂 .dbc-scrollbox（原生滚动条，稳定优先）。 */
-      function FloatScrollBox(props) {
+      function ScrollBox(props) {
         const { className, children, ...rest } = props
         return h(
           'div',
@@ -2355,12 +2354,15 @@
         }
         /** 单元格右键菜单：{x,y,colName,value,row} */
         const [cellMenu, setCellMenu] = useState(null)
-        /** 复制后的轻提示（1 秒后自动消失） */
+        /** 复制后的轻提示（1 秒后自动消失）；定时器要清，否则连续复制时旧定时器会提前收掉新提示 */
         const [toast, setToast] = useState('')
+        const toastTimer = useRef(0)
         const flash = (msg) => {
           setToast(msg)
-          window.setTimeout(() => setToast(''), 1200)
+          window.clearTimeout(toastTimer.current)
+          toastTimer.current = window.setTimeout(() => setToast(''), 1200)
         }
+        useEffect(() => () => window.clearTimeout(toastTimer.current), [])
         const copyAndClose = async (text, label) => {
           const ok = await copyText(text)
           setCellMenu(null)
@@ -2432,7 +2434,7 @@
           setHiddenCols((prev) => (prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name]))
 
         return h(
-          FloatScrollBox,
+          ScrollBox,
           {
             className: 'dbc-tablewrap' + (tall ? ' tall' : ''),
             style: maxHeight ? { maxHeight: maxHeight, height: maxHeight } : undefined,
@@ -2983,9 +2985,16 @@
         const dialect = dialectFor(current?.driver)
         const attachRef = useRef('')
         attachRef.current = attach
+        /**
+         * 表清单 / schema 已经按哪个连接装载完。
+         * 记忆写入前必须对得上：切连接的那次提交里，memo 依赖先变化、状态还没清，
+         * 不设闸就会把上一个连接的 owner / 表名写进新连接的键。
+         */
+        const memoAttachRef = useRef('')
         // 换连接瞬间就把数据浏览的上一份结果清空：
         // 否则「读取中…」的那几秒里，左边还是旧库的表、右边还是旧表的结构，很容易看岔。
         useEffect(() => {
+          memoAttachRef.current = ''
           setTables([])
           setActiveTable('')
           setColumns([])
@@ -3623,6 +3632,7 @@
                 const iT = colIndex(res.columns, 'T', 0)
                 const iK = colIndex(res.columns, 'K', 1)
                 const iC = colIndex(res.columns, 'C', 2)
+                memoAttachRef.current = attach
                 setTables(
                   res.rows.map((r) => ({
                     name: displayName(dialect, r[iT]),
@@ -3676,6 +3686,7 @@
               const mine = me.ok && me.rows[0] ? String(me.rows[0][colIndex(me.columns, 'U', 0)]) : ''
               pick = list.includes(mine) ? mine : (list[0] ?? '')
             }
+            memoAttachRef.current = attach
             setSchemas(list)
             setOwner(pick)
             await loadTables(pick)
@@ -3701,9 +3712,9 @@
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [tab, attach])
 
-        // schema 也按连接记忆（与表记忆同样的规则：空值不覆盖旧值）
+        // schema 也按连接记忆（空值不覆盖旧值；只写已经装载完的那个连接）
         useEffect(() => {
-          if (attach === '' || owner === '') return
+          if (attach === '' || owner === '' || memoAttachRef.current !== attach) return
           try {
             window.localStorage.setItem(SKEY('owner:' + attach), owner)
           } catch {
@@ -3714,13 +3725,13 @@
         // 数据浏览：记住每张连接上次看的表，切回来/重开面板时自动打开
         const tableMemoKey = attach ? SKEY('table:' + attach) : ''
         useEffect(() => {
-          if (tableMemoKey === '' || activeTable === '') return
+          if (tableMemoKey === '' || activeTable === '' || memoAttachRef.current !== attach) return
           try {
             window.localStorage.setItem(tableMemoKey, activeTable)
           } catch {
             // localStorage 不可用就算了
           }
-        }, [tableMemoKey, activeTable])
+        }, [attach, tableMemoKey, activeTable])
         useEffect(() => {
           if (tab !== 'browse' || tableMemoKey === '' || tables.length === 0) return
           if (activeTable !== '') return
@@ -5737,7 +5748,7 @@
                 h('button', { className: 'dbc-btn sm dbc-sqldocs-add', onClick: addDoc }, '+ 新建'),
                 // 只有窗口列表滚动
                 h(
-                  FloatScrollBox,
+                  ScrollBox,
                   { className: 'dbc-sqldocs-list' },
                   sqlDocs.map((doc, i) =>
                     h(
@@ -6436,7 +6447,7 @@
                 // 宽度上限 = 容器宽 − 220px（给右侧表结构留位置）；比 55% 更适合窄面板
                 { className: 'dbc-col tree', ref: treeBoxRef, style: { flex: '0 0 ' + leftWidth + 'px', minWidth: '120px' } },
                 h(
-                  FloatScrollBox,
+                  ScrollBox,
                   { className: 'dbc-browsetree' },
                   shown.length === 0
                     ? h(
@@ -6513,7 +6524,7 @@
                         h('span', { className: 'dbc-mono dbc-muted', style: { fontSize: '11px', flex: 'none' } }, columns.length + ' 列'),
                       ),
                       h(
-                        FloatScrollBox,
+                        ScrollBox,
                         // 高度交给 .dbc-browse-top .dbc-tablewrap 的 flex 控制，
                         // 不能写内联 maxHeight —— 内联优先级更高，会顶住分隔条拖动。
                         { className: 'dbc-tablewrap' },
