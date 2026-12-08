@@ -730,6 +730,7 @@
         'box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:none;}',
         '.dbc-table.zebra tbody tr:hover td{background:rgba(10,132,255,.16);}',
         '.dbc-table.zebra tbody tr:hover td.dbc-cell-null{background:rgba(10,132,255,.24);}',
+        '}', // 关闭 @media (hover/pointer)——漏了这个，后面所有规则都被并进这个块
         // SQL 编辑器：白底 + 高亮镜像层（textarea 文字透明，颜色由镜像层出）；行号已去掉
         '.dbc-sqlwrap{display:flex;align-items:stretch;border:1px solid var(--dbc-separator);',
         'border-radius:var(--dbc-radius-ctrl);overflow:hidden;background:var(--dbc-surface);}',
