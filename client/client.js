@@ -2266,12 +2266,18 @@
       const UNIFY_CSS = [
         '.dbc-root, .dbc-root *{font-size:13px !important;}',
         '.dbc-root svg{width:16px;height:16px;}',
-        // 表头 / 行号 / 次要提示：比正文小一号；徽标再小一档
+        // 层级：正文/控件 13、次要 12、徽标 11；结构小符号保持原尺寸
         '.dbc-root .dbc-table th,.dbc-root .dbc-th-rowno,.dbc-root .dbc-cell-rowno,',
-        '.dbc-root .dbc-muted,.dbc-root .dbc-tcount,.dbc-root .dbc-sqldoc-conn{font-size:12px !important;}',
-        '.dbc-root .dbc-badge{font-size:8px !important;padding:1px 5px;line-height:1.5;}',
-        // 树行里的「只读 / 需审批 / 读写」是 .dbc-tmode，不是 .dbc-badge
-        '.dbc-root .dbc-tmode{font-size:8px !important;padding:0 5px;line-height:14px;}',
+        '.dbc-root .dbc-muted,.dbc-root .dbc-tcount,.dbc-root .dbc-sqldoc-conn,.dbc-root .dbc-tempty,',
+        '.dbc-root .dbc-objkind,.dbc-root .dbc-errtoggle,.dbc-root .dbc-errfull,.dbc-root .dbc-builder-label,',
+        '.dbc-root .dbc-colmenu-title,.dbc-root .dbc-cellmenu-title,.dbc-root .dbc-advtitle,.dbc-root .dbc-conn,',
+        '.dbc-root .dbc-sqlresults-empty{font-size:12px !important;}',
+        '.dbc-root .dbc-badge,.dbc-root .dbc-tmode,.dbc-root .dbc-tbadge{font-size:11px !important;}',
+        '.dbc-root .dbc-badge{padding:1px 5px;line-height:1.5;}',
+        '.dbc-root .dbc-tmode{padding:0 5px;line-height:15px;}',
+        '.dbc-root .dbc-pick-caret{font-size:10px !important;}',
+        '.dbc-root .dbc-opcaret{font-size:9px !important;}',
+        '.dbc-root .dbc-opcn{font-size:10px !important;}',
       ].join('')
 
       /** 滚动容器：统一挂 .dbc-scrollbox（原生滚动条，稳定优先）。 */
