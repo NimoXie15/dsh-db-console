@@ -2266,9 +2266,10 @@
       const UNIFY_CSS = [
         '.dbc-root, .dbc-root *{font-size:13px !important;}',
         '.dbc-root svg{width:16px;height:16px;}',
-        // 徽标 / 表头 / 行号 / 次要提示：比正文小一号
-        '.dbc-root .dbc-badge,.dbc-root .dbc-table th,.dbc-root .dbc-th-rowno,.dbc-root .dbc-cell-rowno,',
+        // 表头 / 行号 / 次要提示：比正文小一号；徽标再小一档
+        '.dbc-root .dbc-table th,.dbc-root .dbc-th-rowno,.dbc-root .dbc-cell-rowno,',
         '.dbc-root .dbc-muted,.dbc-root .dbc-tcount,.dbc-root .dbc-sqldoc-conn{font-size:12px !important;}',
+        '.dbc-root .dbc-badge{font-size:11px !important;}',
       ].join('')
 
       /** 滚动容器：统一挂 .dbc-scrollbox（原生滚动条，稳定优先）。 */
