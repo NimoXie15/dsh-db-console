@@ -2270,6 +2270,8 @@
         '.dbc-root .dbc-table th,.dbc-root .dbc-th-rowno,.dbc-root .dbc-cell-rowno,',
         '.dbc-root .dbc-muted,.dbc-root .dbc-tcount,.dbc-root .dbc-sqldoc-conn{font-size:12px !important;}',
         '.dbc-root .dbc-badge{font-size:8px !important;padding:1px 5px;line-height:1.5;}',
+        // 树行里的「只读 / 需审批 / 读写」是 .dbc-tmode，不是 .dbc-badge
+        '.dbc-root .dbc-tmode{font-size:8px !important;padding:0 5px;line-height:14px;}',
       ].join('')
 
       /** 滚动容器：统一挂 .dbc-scrollbox（原生滚动条，稳定优先）。 */
