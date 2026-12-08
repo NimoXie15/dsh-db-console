@@ -44,6 +44,7 @@ ctx.slots.inject('sidebar.right.pane.tab.title', () =>
 - DSH **没有**把界面颜色暴露成 CSS 变量（`--dsh-*` 只有尺寸/滚动条等）。颜色用 `color: inherit` + `opacity`，或按深/浅两套自定义。
 - 深浅由 `useHostTheme()` 读侧边栏实际背景色判定，结果写到 `.dbc-root` 的 `data-dbc-theme`，并用 `MutationObserver` 跟随宿主切换。
 - `<select>` 的下拉弹层在 Electron/Windows 上按系统主题渲染，**不跟** `color-scheme`：新增任何 select 类名都要补进深浅两组 `option`/`optgroup` 规则（规则条数与类名数量对得上）。日期/文件选择器等原生控件同理。
+- **字号分层**在 `UNIFY_CSS`（样式末尾追加）：正文/控件 13、次要 12（表头/行号/`.dbc-muted`/空态/菜单标题等）、徽标 11、结构符号 9–10。徽标有三个类（`.dbc-badge` / `.dbc-tmode` / `.dbc-tbadge`），改之前先在 JSX 搜类名，别按名字猜——踩过：只改 `.dbc-badge`，树行用的 `.dbc-tmode` 纹丝没动。
 
 ## 界面记忆（插件页配置）
 
