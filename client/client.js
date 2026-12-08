@@ -579,7 +579,7 @@
         '.dbc-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px;}',
         '.dbc-col.tree{flex:0 0 190px;}',
         '.dbc-toolbar{display:flex;gap:3px;align-items:center;flex-wrap:wrap;}',
-        '.dbc-toolbar .dbc-iconbtn{font-size:13px;padding:3px 8px;}',
+        '.dbc-toolbar .dbc-iconbtn{font-size:12px;padding:3px 8px;}',
         '.dbc-toolbar .dbc-iconbtn.primary{color:var(--dbc-accent);font-weight:700;}',
         '.dbc-groupedit{display:flex;gap:6px;align-items:center;padding:6px 8px;margin:2px 0;',
         'background:var(--dbc-surface-strong);border:1px solid var(--dbc-accent);border-radius:var(--dbc-radius-ctrl);}',
