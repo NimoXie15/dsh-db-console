@@ -352,11 +352,13 @@
         'background:transparent;color-scheme:inherit;}',
         '.dbc-field{display:flex;align-items:center;gap:6px;min-width:0;width:100%;}',
         // 全局权限闸：整行用醒目描边框起来，提示这是「一键收紧所有连接」的开关
-        '.dbc-globalgate{display:inline-flex;align-items:center;gap:6px;padding:2px 7px;width:fit-content;font-size:11px;',
+        '.dbc-globalgate{display:inline-flex;align-items:center;gap:4px;padding:1px 5px;width:fit-content;font-size:11px;',
         'border:1px solid rgba(255,69,58,.45);border-radius:var(--dbc-radius-ctrl);',
         'background:rgba(255,69,58,.05);}',
         '.dbc-globalgate.on{border-color:var(--dbc-danger);background:rgba(255,69,58,.12);}',
         '.dbc-globalgate-label{flex:none;font-size:11px;font-weight:500;color:inherit;white-space:nowrap;opacity:.8;}',
+        // 闸里的下拉压到 22px：它只是应急开关，不该和表单控件一样大（.dbc-select.sm 本来没有规则）
+        '.dbc-globalgate .dbc-select{height:22px;padding:0 5px;font-size:11px;line-height:20px;}',
         // 库种下拉：自绘（原生 option 塞不进 SVG 图标），图标 + 名称 + 箭头
         '.dbc-kinds{position:relative;min-width:0;}',
         '.dbc-kinds-btn{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:none;}',
@@ -5629,8 +5631,8 @@
               h(
                 'select',
                 {
-                  className: 'dbc-select sm',
-                  style: { flex: '0 0 auto', minWidth: '112px' },
+                  className: 'dbc-select',
+                  style: { flex: '0 0 auto', minWidth: '96px' },
                   'aria-label': '全局权限',
                   value: writePolicy,
                   title: '只影响运行时：把这里调回「跟随连接」，各连接立即恢复自己的权限',
