@@ -579,7 +579,7 @@
         '.dbc-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px;}',
         '.dbc-col.tree{flex:0 0 190px;}',
         '.dbc-toolbar{display:flex;gap:3px;align-items:center;flex-wrap:wrap;}',
-        '.dbc-toolbar .dbc-iconbtn{font-size:12px;padding:3px 8px;}',
+        '.dbc-toolbar .dbc-iconbtn{font-size:13px;padding:3px 8px;}',
         '.dbc-toolbar .dbc-iconbtn.primary{color:var(--dbc-accent);font-weight:700;}',
         '.dbc-groupedit{display:flex;gap:6px;align-items:center;padding:6px 8px;margin:2px 0;',
         'background:var(--dbc-surface-strong);border:1px solid var(--dbc-accent);border-radius:var(--dbc-radius-ctrl);}',
@@ -602,7 +602,7 @@
         // 一个节点 = 一行 + 子节点块；竖线画在行上，最后一行不画竖线（经典树的关键）
         '.dbc-tnode{display:flex;flex-direction:column;}',
         '.dbc-tkids{display:flex;flex-direction:column;margin-left:9px;padding-left:11px;border-left:1px solid var(--dbc-separator);}',
-        '.dbc-trow{display:flex;align-items:center;height:21px;padding:0 4px;font-size:12px;line-height:21px;',
+        '.dbc-trow{display:flex;align-items:center;height:22px;padding:0 4px;font-size:13px;line-height:22px;',
         'cursor:default;white-space:nowrap;border-radius:3px;position:relative;min-width:0;}',
         '.dbc-trow:hover{background:var(--dbc-surface-strong);}',
         '.dbc-trow.active{background:var(--dbc-surface-strong);}',
