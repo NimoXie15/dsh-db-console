@@ -2259,6 +2259,15 @@
         return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds())
       }
 
+      /**
+       * 统一字号与图标：面板内所有文字 13px、所有 SVG 图标 16px。
+       * !important 是为了压掉各处内联的 10/11/12px（内联样式优先级高于普通规则）。
+       */
+      const UNIFY_CSS = [
+        '.dbc-root, .dbc-root *{font-size:13px !important;}',
+        '.dbc-root svg{width:16px;height:16px;}',
+      ].join('')
+
       /** 滚动容器：统一挂 .dbc-scrollbox（原生滚动条，稳定优先）。 */
       function ScrollBox(props) {
         const { className, children, ...rest } = props
@@ -6975,8 +6984,8 @@
         }
       }
 
-      const CFG_ROW = { display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px', lineHeight: 1.6, cursor: 'pointer' }
-      const CFG_HINT = { opacity: 0.62, fontSize: '11px' }
+      const CFG_ROW = { display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', lineHeight: 1.6, cursor: 'pointer' }
+      const CFG_HINT = { opacity: 0.62, fontSize: '13px' }
 
       /**
        * 插件页「数据库控制台」的配置项：界面记忆。
@@ -6991,7 +7000,7 @@
         return h(
           'div',
           { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
-          h('div', { style: { fontSize: '12px', fontWeight: 600 } }, '界面记忆'),
+          h('div', { style: { fontSize: '13px', fontWeight: 600 } }, '界面记忆'),
           h(
             'div',
             { style: { ...CFG_HINT, lineHeight: 1.6 } },
@@ -7049,7 +7058,7 @@
         ctx.effect(() => {
           const el = document.createElement('style')
           el.setAttribute('data-plugin', 'dsh-db-console')
-          el.textContent = CSS
+          el.textContent = CSS + UNIFY_CSS
           document.head.appendChild(el)
           return () => el.remove()
         }, 'dsh-db-console: styles')
