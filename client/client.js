@@ -356,7 +356,7 @@
         'border:1px solid rgba(255,69,58,.45);border-radius:var(--dbc-radius-ctrl);',
         'background:rgba(255,69,58,.05);}',
         '.dbc-globalgate.on{border-color:var(--dbc-danger);background:rgba(255,69,58,.12);}',
-        '.dbc-globalgate-label{flex:none;font-size:11px;font-weight:500;color:inherit;white-space:nowrap;opacity:.8;}',
+        '.dbc-globalgate-label{flex:none;font-size:11px;font-weight:500;color:inherit;white-space:nowrap;}',
         // 闸里的下拉压到 22px：它只是应急开关，不该和表单控件一样大（.dbc-select.sm 本来没有规则）
         '.dbc-globalgate .dbc-select{height:22px;padding:0 5px;font-size:11px;line-height:20px;}',
         // 库种下拉：自绘（原生 option 塞不进 SVG 图标），图标 + 名称 + 箭头
@@ -5627,7 +5627,7 @@
                 className: 'dbc-globalgate' + (writePolicy === 'write' ? '' : ' on'),
                 onClick: (e) => e.stopPropagation(),
               },
-              h('span', { className: 'dbc-globalgate-label' }, '全局权限'),
+              h('span', { className: 'dbc-globalgate-label' }, '全局权限：'),
               h(
                 'select',
                 {
