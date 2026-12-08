@@ -23,6 +23,8 @@ DSH 里让模型查库，通常是临时写一段 Python 贴到会话里跑：�
 - 表清单 + 表结构（列名 / 类型 / 可空 / 注释）+ 数据预览，上下、左右分隔条都可拖
 - 筛选/排序构造器会真的拼 SQL 重新查库，并在审计里留一条 `query`
 - 分页按方言下推（`ROWNUM` 区间 / `LIMIT OFFSET`），行数档位 50/100/500/1000
+- 表清单 / 表结构 / 数据预览各自成卡片、常驻占位；切换连接会立刻清空旧库内容，不会串
+- 每连接的 schema 与上次看的表会被记住；表清单超过 400 条只渲染前 400 条，用筛选缩小
 - 列头可拖换位、右键选显隐；「在 SQL 控制台打开」把 `SELECT * ...` 填进编辑器
 
 ### SQL 控制台
@@ -32,6 +34,13 @@ DSH 里让模型查库，通常是临时写一段 Python 贴到会话里跑：�
 - 执行报错在编辑器里画红色波浪线，认不出的错误不标
 - 缩写替换（打缩写按空格展开）、美化（PL/SQL Developer 风格的十条规则）
 - 编辑器底色跟随 DSH 主题（深色/浅色自动切换）
+- 结果区常驻、吃满剩余高度；列宽可拖并记住，列菜单「初始化列布局」一键还原
+- 单元格右键复制（单元格 / 整行 Tab 分隔 / 列名）；结果可导出 CSV / JSON
+
+### 界面设置
+- SQL 页工具栏最左的齿轮打开设置浮层：缩写替换、语法高亮配色，Esc 关闭
+- 「插件」页 → 已安装插件 → 数据库控制台 → 配置区里改「界面记忆」：持久化、按会话隔离
+- 界面状态（页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸）存在浏览器 localStorage，键前缀 `dsh-db-console.`
 
 ### 权限：每条连接一个 Agent 权限（默认只读）
 
@@ -120,6 +129,7 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 | `$DSH_HOME/db-console/secrets.json` | 密码（键为 `db-console/<连接id>`） |
 | `$DSH_HOME/db-console/modes.json` | 每条连接的 `ro/confirm/rw` 覆盖层 |
 | `$DSH_HOME/db-console/settings.json` | `pythonPath`、`scriptsDir` |
+| 浏览器 localStorage `dsh-db-console.*` | 界面记忆：页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 |
 | `$DSH_HOME/db-console/scripts/` | `db_run.py` + `dsh_conn.py` 运行副本 |
 | `$DSH_HOME/db-console/audit.jsonl` | 每次 test / query / execute / 增删改连接与分组 |
 

@@ -56,6 +56,13 @@ ctx.slots.inject('sidebar.right.pane.tab.title', () =>
 - 用 `MutationObserver` 监听 `<html>` 的 class/style，宿主切主题时同步；
 - `data-dbc-theme` 同时设置 `color-scheme`，让原生控件（`<select>` 展开项、滚动条）跟着走——**不要给 select 写死白底黑字**，那是最初的坑。
 
+## 界面记忆（插件页配置）
+
+- 开关挂在 DSH「插件」页的组合包详情里，**不是**插件自己的齿轮浮层：浏览器半区向 `plugins.bundle.config` 注册，key 必须是包名 `@nimoxie/dsh-db-console`（改包名要同步改），页面只在组合包详情渲染 `view: 'page'`。
+- 值存 `localStorage['dsh-db-console.uiPrefs']`（`persist` / `perSession`）。面板挂载时读一次，用它算存储键：持久化开 → `dsh-db-console.<名>[:<sessionId>]`；关 → `dsh-db-console.volatile.<本次挂载 id>.<名>`（读不到旧值、也不污染真实键）。
+- 改完开关要重新挂载面板（切会话或重开客户端）才按新键读写；浮层里不再放这组开关，避免两处入口。
+- 记忆写入有闸：`memoAttachRef` 记录「表清单 / schema 按哪个连接装载完」。切连接那次提交里旧状态还没清，闸不放行，避免把上一个连接的 owner / 表名写进新连接的键。
+
 ## 写闸门（四层）
 
 0. **应急总闸**：`settings.writePolicy`（`read` | `confirm` | `write`，**默认 `write` = 跟随连接**）。`effectiveMode()` 把它和连接模式取交集——只收紧不放宽；`read` 时 `executeRequest` 返回 `WRITE_DISABLED` 并记 `execute-blocked` 审计。给「临时全站锁死」用，日常权限由每条连接自己的 `mode` 决定（新建默认 `ro`）。
