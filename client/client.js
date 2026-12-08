@@ -281,7 +281,8 @@
         // 页签条对齐 DSH 自己的页签（对话/轨迹/上下文）：
         //   DSH 没有把界面色暴露成 CSS 变量（扫遍 asar 只有 --dsh-boot-* / --dsh-scrollbar-*），
         //   所以这里用 color:inherit + opacity —— 直接继承宿主文字色，深浅主题自动一致。
-        '.dbc-tabs{display:flex;gap:4px;align-items:stretch;height:38px;box-sizing:border-box;',
+        // flex:none —— 否则内容高时这一条会被压缩/挤扁（tab 文字和面板标题重叠）
+        '.dbc-tabs{flex:none;display:flex;gap:4px;align-items:stretch;height:38px;box-sizing:border-box;',
         'margin:-16px -16px 10px;padding:0 16px;background:transparent;',
         'border-bottom:1px solid var(--dbc-separator);}',
         '.dbc-tabs button{flex:0 0 auto;position:relative;display:flex;align-items:center;',
@@ -299,6 +300,24 @@
         '.dbc-tab-title svg{display:block;flex:0 0 auto;}',
         '.dbc-tab-title>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
         // 卡片 / 行
+        // 禁用态统一：鼠标变成"不可用"，并轻微降透明度（否则和可点控件长得一样）
+        '.dbc-root button:disabled,.dbc-root select:disabled,.dbc-root input:disabled,.dbc-root textarea:disabled{',
+        'cursor:not-allowed;opacity:.55;}',
+        // 禁用控件不响应 hover 背景变化（否则看着像能点）
+        '.dbc-root button:disabled:hover,.dbc-root select:disabled:hover,.dbc-root input:disabled:hover{',
+        'background:var(--dbc-surface);}',
+        // 可操作元素统一手型光标（禁用态上面的规则已覆盖）
+        '.dbc-root button:not(:disabled),.dbc-root select:not(:disabled),.dbc-root .dbc-browserow:not(.dbc-muted),',
+        '.dbc-root .dbc-trow,.dbc-root .dbc-restab,.dbc-root .dbc-tab{cursor:pointer;}',
+        // 占位行（读取中 / 没有匹配 / 未读取到表）不可点：显示禁用光标，不是手型
+        '.dbc-root .dbc-browserow.dbc-muted{cursor:not-allowed;}',
+        '.dbc-root .dbc-browserow.dbc-muted:hover{background:transparent;}',
+        // 没选连接时的表清单 / 表结构：整块不响应鼠标，光标显示禁用
+        '.dbc-split.is-disabled,.dbc-browse-bottom.is-disabled{cursor:not-allowed;}',
+        '.dbc-split.is-disabled .dbc-col{pointer-events:none;}',
+        // 预览区没选表时整块也是禁用态
+        '.dbc-browse-bottom.is-disabled *{pointer-events:none;}',
+        '.dbc-split.is-disabled .dbc-browserow:hover{background:transparent;}',
         '.dbc-card{background:var(--dbc-surface);border:none;border-radius:var(--dbc-radius-card);padding:12px;display:flex;flex-direction:column;gap:8px;}',
         '.dbc-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}',
         // 连接表单：两列等宽网格，所有控件同宽（flex 下 select 会按内容收缩，宽度永远对不齐）
@@ -405,17 +424,44 @@
         // SQL 页：卡片撑满面板；右列竖排，**编辑器吃剩余高度、结果表固定高度贴底**。
         // 这样两块始终占满卡片、底部对齐，拖动条只改结果表高度（编辑器自动让位），
         // 也不用计算「父级还剩多少」——结果表上限用 min(用户拖的值, 剩余空间)。
-        '.dbc-card-fill{flex:1 1 auto;min-height:0;}',
-        '.dbc-card-fill > .dbc-row{flex:1 1 auto;min-height:0;}',
+        '.dbc-card-fill{flex:1 1 auto;min-height:0;overflow:hidden;}',
+        // 设置改成齿轮 + 浮层：不再占用主界面高度，也不影响编辑器/结果区的尺寸
+        '.dbc-settings-mask{position:fixed;inset:0;z-index:44;}',
+        '.dbc-settings-pop{position:fixed;z-index:45;width:380px;max-width:calc(100vw - 24px);max-height:64vh;',
+        'overflow-y:auto;overscroll-behavior:contain;padding:10px;display:flex;flex-direction:column;gap:10px;',
+        'background:var(--dbc-th-bg);border:1px solid var(--dbc-separator);border-radius:var(--dbc-radius-card);',
+        'box-shadow:0 18px 48px rgba(0,0,0,.5);',
+        '-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);}',
+        '.dbc-settings-pop{scrollbar-width:none;}',
+        '.dbc-settings-pop::-webkit-scrollbar{width:0;height:0;}',
+        '.dbc-floatbar{position:absolute;right:2px;width:8px;border-radius:4px;cursor:grab;',
+        'background:rgba(120,120,128,.55);z-index:5;pointer-events:auto;touch-action:none;user-select:none;',
+        '}',
+        '.dbc-floatbar:hover{background:rgba(120,120,128,.85);}',
+        '.dbc-floatbar:active{cursor:grabbing;background:var(--dbc-accent);}',
+        // 普通滚动容器：原生滚动条（自绘悬浮条试过，会和拖拽命中互相干扰，已放弃）
+        '.dbc-scrollbox{position:relative;overflow:auto;}',
+        '.dbc-settings-head{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;}',
+        '.dbc-settings-head > span{flex:1 1 auto;}',
+        '.dbc-settings-x{flex:none;border:none;background:transparent;color:inherit;opacity:.65;cursor:pointer;',
+        'font-size:12px;line-height:1;padding:3px 6px;border-radius:4px;}',
+        '.dbc-settings-x:hover{opacity:1;background:var(--dbc-surface-strong);}',
+        '.dbc-gear{width:28px;height:28px;}',
+        '.dbc-gear.active{color:var(--dbc-accent);}',
+        // 上行（窗口列表 + 编辑器）按内容定高；剩余高度全给下面的常驻结果区
+        '.dbc-card-fill > .dbc-row{flex:0 0 auto;min-height:0;}',
         '.dbc-card-fill .dbc-sqlcol{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;}',
         // 右列里默认都不可伸缩（数据源行 / 消息 / 操作行 / 分页条…）
         '.dbc-card-fill .dbc-sqlcol > *{flex:0 0 auto;}',
         // 编辑器吃剩余、且空间不够时可以压到 160
-        '.dbc-card-fill .dbc-sqlcol > .dbc-sqlwrap{flex:1 1 auto;min-height:160px;overflow:hidden;}',
+        '.dbc-card-fill .dbc-sqlcol > .dbc-sqlwrap{flex:0 0 auto;height:220px;min-height:120px;overflow:hidden;}',
+        '.dbc-sqlresults{flex:1 1 auto;min-height:120px;display:flex;flex-direction:column;gap:8px;overflow:hidden;}',
+        '.dbc-sqlresults > .dbc-tablewrap.tall{flex:1 1 auto;min-height:0;}',
+        '.dbc-sqlresults-empty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;font-size:12px;',
+        'color:var(--dbc-text-secondary);border:1px dashed var(--dbc-separator);border-radius:var(--dbc-radius-ctrl);}',
         // 结果表：高度=用户拖的值，但**空间不够时允许收缩**（flex-shrink:1）——
         // 这样拖到最大也只会把编辑器压小、不会溢出卡片外框。
-        '.dbc-card-fill .dbc-sqlcol > .dbc-tablewrap.tall{flex:0 1 auto;min-height:120px;}',
-        // 表格分两种：
+                // 表格分两种：
         //   .dbc-table          列结构 / 主键索引浮层 —— 深色，跟面板一致
         //   .dbc-table.zebra    数据结果表 —— 浅色斑马行（PL/SQL 风格）
         // 这样「数据浏览里的列结构」不会被染成浅色，只有真正看数据的地方是浅色。
@@ -427,21 +473,19 @@
         '.dbc-table td{font-family:var(--dbc-mono);}',
         '.dbc-table tbody tr:nth-child(even) td{background:rgba(120,120,128,.09);}',
         '.dbc-table tr:last-child td{border-bottom:none;}',
-        // ── 数据结果表：浅色斑马 + null 单元格换黄绿调 ──
-        '.dbc-table.zebra{background:#fff;color:#1c1c1e;}',
-        '.dbc-table.zebra th,.dbc-table.zebra td{border-bottom:1px solid #d8d8dc;border-right:1px solid #e6e6ea;}',
-        '.dbc-table.zebra th{background:#ececec;color:#333;border-bottom:1px solid #b8b8bc;}',
-        // 正常行：#E5FFE5（浅绿）/ #FFFFFF（白）交替
-        '.dbc-table.zebra tbody tr:nth-child(odd) td{background:#e5ffe5;}',
-        '.dbc-table.zebra tbody tr:nth-child(even) td{background:#ffffff;}',
-        // null 单元格：#F2FFE5（黄绿）/ #FFFFE5（浅黄）交替，跟正常单元格区分开
-        '.dbc-table.zebra tbody tr:nth-child(odd) td.dbc-cell-null{background:#f2ffe5;}',
-        '.dbc-table.zebra tbody tr:nth-child(even) td.dbc-cell-null{background:#ffffe5;}',
-        // 浅色底上的文字色：不能再沿用主题的浅色字
-        '.dbc-table.zebra td.dbc-cell-null{color:#9a9a7a;}',
-        // 行号列：颜色与列头一致（#333）。原来用主题文字色 + opacity，白底上几乎看不见
-        '.dbc-table.zebra .dbc-th-rowno{color:#333;opacity:1;}',
-        '.dbc-table.zebra .dbc-cell-rowno{color:#333;opacity:1;}',
+        // ── 数据结果表：跟主题走（透明底 + 半透明斑马），不再是写死的浅绿/白 ──
+        '.dbc-table.zebra{background:transparent;color:inherit;}',
+        '.dbc-table.zebra th,.dbc-table.zebra td{border-bottom:1px solid var(--dbc-separator);border-right:1px solid var(--dbc-separator);}',
+        '.dbc-table.zebra th{background:var(--dbc-th-bg);color:inherit;border-bottom:1px solid var(--dbc-separator);}',
+        // 斑马行用半透明灰：深色主题下是「更亮的条」，浅色主题下是「更暗的条」
+        '.dbc-table.zebra tbody tr:nth-child(odd) td{background:transparent;}',
+        '.dbc-table.zebra tbody tr:nth-child(even) td{background:rgba(120,120,128,.09);}',
+        // null 单元格用主题警示色淡底，深浅主题都能看出是 null
+        '.dbc-table.zebra tbody tr:nth-child(odd) td.dbc-cell-null{background:rgba(255,214,10,.06);}',
+        '.dbc-table.zebra tbody tr:nth-child(even) td.dbc-cell-null{background:rgba(255,214,10,.12);}',
+        '.dbc-table.zebra td.dbc-cell-null{color:var(--dbc-warning);opacity:.85;}',
+        // 行号列跟随正文色，只压一点不透明度
+        '.dbc-table.zebra .dbc-th-rowno,.dbc-table.zebra .dbc-cell-rowno{color:inherit;opacity:.6;}',
         // 错误框：宽度随内容（fit-content）、整体靠左；「完整报错」在同一行右侧
         '.dbc-errbox{background:rgba(255,69,58,.14);color:var(--dbc-danger);border-radius:var(--dbc-radius-ctrl);',
         'padding:6px 10px;width:fit-content;max-width:100%;font-size:12px;overflow-wrap:break-word;}',
@@ -466,7 +510,13 @@
         '.dbc-browse-top{flex:none;display:flex;flex-direction:column;gap:8px;overflow:hidden;min-height:0;}',
         '.dbc-browse-top .dbc-split{flex:1 1 auto;min-height:0;}',
         // 上区左右之间的竖分隔条
-        '.dbc-vbar{flex:none;width:12px;cursor:col-resize;display:flex;align-items:center;justify-content:center;}',
+        '.dbc-vbar{position:relative;z-index:2;flex:none;width:8px;cursor:col-resize;display:flex;',
+        'align-items:center;justify-content:center;border-radius:4px;transition:background .12s var(--dbc-ease);}',
+        // 命中区向右扩 6px：拖动更好抓；不向左扩 —— 左侧列表的原生滚动条紧贴这里，向左会盖住它
+        '.dbc-vbar::before{content:"";position:absolute;top:0;bottom:0;left:0;right:-6px;cursor:col-resize;}',
+        // 和横分隔条一致：整条 hover 高亮，中间的短线变主题色
+        '.dbc-vbar:hover{background:var(--dbc-surface-strong);}',
+        // 两个条用同一种指示杆：3px 粗、44px 长、圆角
         '.dbc-vbar::after{content:"";width:3px;height:44px;border-radius:2px;background:var(--dbc-separator);',
         'transition:background .15s var(--dbc-ease);}',
         '.dbc-vbar:hover::after{background:var(--dbc-accent);}',
@@ -474,12 +524,28 @@
         '.dbc-browse-top .dbc-browsetree{max-height:none;flex:1 1 auto;min-height:0;}',
         '.dbc-browse-top .dbc-tablewrap{max-height:none;flex:1 1 auto;min-height:0;}',
         '.dbc-browse-bottom{flex:1 1 auto;min-height:160px;display:flex;flex-direction:column;gap:6px;}',
+        // 预览卡：加一道可见边框，明确它是"下方的新卡片"（不是上面卡片的延伸）
+        '.dbc-card.dbc-browse-bottom{border:1px solid var(--dbc-separator);}',
+        // 数据浏览：表清单区与数据预览各自成卡片，视觉上和工具栏分开
+        '.dbc-surface-card{background:var(--dbc-surface);border-radius:var(--dbc-radius-card);padding:10px;',
+        'box-sizing:border-box;min-height:0;}',
+        '.dbc-browse-bottom.dbc-surface-card .dbc-tablewrap{flex:1 1 auto;min-height:0;max-height:none;}',
+        // 长列表：屏幕外的行跳过布局/绘制，滚动和拖动分隔条都更跟手
+        '.dbc-browsetree .dbc-browserow{content-visibility:auto;contain-intrinsic-size:auto 34px;}',
+        // 占位框统一：不可交互 → 禁用光标
+        '.dbc-browse-empty,.dbc-sqlresults-empty{cursor:not-allowed;}',
+        '.dbc-card.is-disabled{cursor:not-allowed;}',
+        '.dbc-browse-empty{display:flex;align-items:center;justify-content:center;flex:1 1 auto;min-height:120px;',
+        'font-size:12px;color:var(--dbc-text-secondary);border:1px dashed var(--dbc-separator);',
+        'border-radius:var(--dbc-radius-ctrl);}',
         // 拖动条：整条可拖，hover 时整条高亮（原来只有中间一小段灰杠，太不显眼）
-        '.dbc-dragbar{flex:none;height:14px;margin:-1px 0;cursor:row-resize;display:flex;',
-        'align-items:center;justify-content:center;user-select:none;border-radius:3px;',
+        '.dbc-dragbar{position:relative;z-index:2;flex:none;height:8px;margin:0;cursor:row-resize;display:flex;',
+        'align-items:center;justify-content:center;user-select:none;border-radius:4px;',
         'transition:background .12s var(--dbc-ease);}',
+        // 上下各多 4px 命中区，条本身不用变粗
+        '.dbc-dragbar::before{content:"";position:absolute;left:0;right:0;top:-4px;bottom:-4px;cursor:row-resize;}',
         '.dbc-dragbar:hover{background:var(--dbc-surface-strong);}',
-        '.dbc-dragbar::after{content:"";width:64px;height:3px;border-radius:2px;background:var(--dbc-separator);',
+        '.dbc-dragbar::after{content:"";width:64px;height:4px;border-radius:2px;background:rgba(120,120,128,.5);',
         'transition:background .15s var(--dbc-ease);}',
         '.dbc-dragbar:hover::after{background:var(--dbc-accent);}',
         // 筛选 / 排序构造器
@@ -603,7 +669,11 @@
         'background:var(--dbc-th-bg);border:1px solid var(--dbc-separator);border-radius:var(--dbc-radius-ctrl);',
         'box-shadow:0 10px 28px rgba(0,0,0,.4);-webkit-backdrop-filter:blur(20px) saturate(180%);',
         'backdrop-filter:blur(20px) saturate(180%);}',
-        '.dbc-colmenu-title{font-size:11px;color:var(--dbc-text-secondary);padding:4px 6px 6px;}',
+        '.dbc-colmenu-title{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dbc-text-secondary);padding:4px 6px 6px;}',
+        '.dbc-colmenu-title > span{flex:1 1 auto;min-width:0;}',
+        '.dbc-colmenu-reset{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;',
+        'border:none;background:var(--dbc-surface);color:inherit;border-radius:8px;cursor:pointer;opacity:.85;}',
+        '.dbc-colmenu-reset:hover{opacity:1;background:var(--dbc-surface-strong);}',
         '.dbc-colmenu-item{position:relative;display:flex;gap:6px;align-items:center;padding:3px 6px;font-size:12px;cursor:pointer;',
         'font-family:var(--dbc-mono);border-radius:4px;}',
         // 菜单项也能拖排序，同样有指示线（这次是横线）
@@ -649,18 +719,46 @@
         '.dbc-browserow:hover{background:var(--dbc-surface-strong);}',
         // hover：只有浅色结果表用浅蓝，深色的列结构表沿用原来的叠加色
         '.dbc-table tbody tr:hover td{background:var(--dbc-surface-strong);}',
-        '.dbc-table.zebra tbody tr:hover td{background:#d6e8ff;}',
-        '.dbc-table.zebra tbody tr:hover td.dbc-cell-null{background:#e2f0ff;}',
+        // 列宽拖拽把手：贴在列头右边缘，hover 变色
+        '.dbc-th-drag{position:relative;}',
+        // th 上有 overflow:hidden（表头省略号），把手必须落在 padding 盒内才不会被裁掉
+        '.dbc-colresize{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize;z-index:2;}',
+        '.dbc-colresize::after{content:"";position:absolute;top:15%;bottom:15%;right:3px;width:1px;',
+        'background:transparent;transition:background .12s var(--dbc-ease);}',
+        '.dbc-colresize:hover::after,.dbc-colresize:active::after{background:var(--dbc-accent);}',
+        // 单元格右键菜单（样式对齐列菜单，但更窄）
+        '.dbc-cellmenu{position:fixed;z-index:41;min-width:168px;padding:4px;background:var(--dbc-th-bg);',
+        'border:1px solid var(--dbc-separator);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);',
+        '-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);}',
+        '.dbc-cellmenu-title{font-size:11px;color:var(--dbc-text-secondary);padding:4px 6px 6px;',
+        'max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+        '.dbc-cellmenu-item{display:flex;align-items:center;width:100%;border:none;background:transparent;',
+        'color:inherit;padding:6px 8px;border-radius:6px;font-size:12px;font-family:inherit;',
+        'cursor:pointer;text-align:left;}',
+        '.dbc-cellmenu-item:hover{background:var(--dbc-surface-strong);}',
+        '.dbc-cellmenu-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:60;',
+        'padding:7px 14px;border-radius:999px;font-size:12px;background:rgba(30,30,32,.92);color:#f5f5f7;',
+        'box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:none;}',
+        '.dbc-table.zebra tbody tr:hover td{background:rgba(10,132,255,.16);}',
+        '.dbc-table.zebra tbody tr:hover td.dbc-cell-null{background:rgba(10,132,255,.24);}',
         // SQL 编辑器：白底 + 高亮镜像层（textarea 文字透明，颜色由镜像层出）；行号已去掉
         '.dbc-sqlwrap{display:flex;align-items:stretch;border:1px solid var(--dbc-separator);',
         'border-radius:var(--dbc-radius-ctrl);overflow:hidden;background:var(--dbc-surface);}',
         '.dbc-edwrap{position:relative;flex:1 1 auto;min-width:0;height:100%;}',
         '.dbc-hl{margin:0;position:absolute;inset:0;padding:8px 10px;overflow:auto;pointer-events:none;',
         'font-family:var(--dbc-mono);font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;',
-        'background:transparent;color:inherit;}',
+        'background:transparent;color:inherit;box-sizing:border-box;',
+        // 镜像层不能出滚动条：滚动条会吃掉宽度，导致它和 textarea 的换行点不一致
+        'scrollbar-width:none;}',
+        '.dbc-hl::-webkit-scrollbar{width:0;height:0;}',
+        // box-sizing:border-box —— 原来 content-box 下 textarea 内容宽 = 容器宽，而镜像层还要减掉左右 padding，
+        // 两边换行点差 20px，长行折行时光标和文字就会错位（用户说的「光标乱飞」）。
         '.dbc-sqlarea{position:relative;width:100%;height:100%;padding:8px 10px;border:none;',
-        'outline:none;resize:none;background:transparent;color:transparent;caret-color:var(--dbc-caret);',
+        'box-sizing:border-box;outline:none;resize:none;background:transparent;color:transparent;',
+        'caret-color:var(--dbc-caret);scrollbar-width:none;',
         'font-family:var(--dbc-mono);font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;}',
+        // 原生滚动条出现/消失会改变内容宽度 → 换行点跟着变 → 视觉上光标跳行；直接藏掉，滚动仍可用
+        '.dbc-sqlarea::-webkit-scrollbar{width:0;height:0;}',
         '.dbc-sqlarea::selection{background:rgba(10,91,211,.22);}',
         '.dbc-sqlarea::placeholder{color:var(--dbc-text-secondary);}',
         // 报错定位：红波浪线（PL/SQL Developer 那个效果）
@@ -971,6 +1069,46 @@
       ]
 
       /** 常用函数（智能提示用）。 */
+      /**
+       * 各方言的常用关键字（在通用 SQL_KEYWORDS 之上追加）。
+       * 只放「这个库特有、且写 SQL 时高频」的词，避免把候选池撑得太大。
+       */
+      const DIALECT_KEYWORDS = {
+        oracle: [
+          'ROWNUM', 'ROWID', 'LEVEL', 'SYSDATE', 'SYSTIMESTAMP', 'DUAL',
+          'NVL', 'NVL2', 'DECODE', 'TO_CHAR', 'TO_DATE', 'TO_NUMBER',
+          'LISTAGG', 'CONNECT BY', 'START WITH', 'MERGE INTO', 'MINUS',
+          'SYS_CONNECT_BY_PATH', 'CONNECT_BY_ROOT', 'PRIOR',
+          'FETCH FIRST', 'OFFSET', 'PIVOT', 'UNPIVOT', 'AUTHID',
+        ],
+        dm: [
+          'ROWNUM', 'ROWID', 'LEVEL', 'SYSDATE', 'SYSTIMESTAMP', 'DUAL',
+          'NVL', 'DECODE', 'TO_CHAR', 'TO_DATE', 'CONNECT BY', 'START WITH',
+          'SYS_CONNECT_BY_PATH', 'CONNECT_BY_ROOT', 'PRIOR',
+          'MERGE INTO', 'MINUS', 'LIMIT', 'OFFSET', 'TOP',
+        ],
+        mysql: [
+          'LIMIT', 'OFFSET', 'AUTO_INCREMENT', 'UNSIGNED', 'ENGINE', 'CHARSET',
+          'NOW()', 'CURDATE()', 'IFNULL', 'DATE_FORMAT', 'GROUP_CONCAT',
+          'ON DUPLICATE KEY UPDATE', 'REPLACE INTO', 'SHOW TABLES', 'DESCRIBE',
+        ],
+        mariadb: [
+          'LIMIT', 'OFFSET', 'AUTO_INCREMENT', 'UNSIGNED', 'ENGINE', 'CHARSET',
+          'NOW()', 'CURDATE()', 'IFNULL', 'DATE_FORMAT', 'GROUP_CONCAT',
+          'ON DUPLICATE KEY UPDATE', 'REPLACE INTO', 'SHOW TABLES', 'DESCRIBE',
+        ],
+        postgres: [
+          'LIMIT', 'OFFSET', 'ILIKE', 'RETURNING', 'SERIAL', 'BIGSERIAL',
+          'ON CONFLICT', 'DO UPDATE', 'DISTINCT ON', 'LATERAL', 'WITH RECURSIVE',
+          'NOW()', 'COALESCE', 'NULLIF', 'GENERATE_SERIES', 'SHOW TABLES',
+        ],
+        postgresql: [
+          'LIMIT', 'OFFSET', 'ILIKE', 'RETURNING', 'SERIAL', 'BIGSERIAL',
+          'ON CONFLICT', 'DO UPDATE', 'DISTINCT ON', 'LATERAL', 'WITH RECURSIVE',
+          'NOW()', 'COALESCE', 'NULLIF', 'GENERATE_SERIES', 'SHOW TABLES',
+        ],
+      }
+
       const SQL_FUNCTIONS = [
         'COUNT',
         'SUM',
@@ -1299,6 +1437,15 @@
         const m = before.match(/([A-Za-z_][A-Za-z0-9_$#]*)$/)
         if (!m) return []
         const prefix = m[1].toUpperCase()
+        // 正在打的这个词本身像关键字吗（where / order / hav…）。
+        // FROM 之后上下文是 table，这个判断决定了要不要保留关键字候选 ——
+        // 否则打 where 打到一半，列表会因为「只留表名」瞬间清空（用户实测）。
+        const typingKeyword =
+          prefix.length >= 2 &&
+          (entries ?? []).some((raw) => {
+            const it = typeof raw === 'string' ? { name: raw, kind: 'keyword' } : raw
+            return it.kind === 'keyword' && String(it.name).toUpperCase().startsWith(prefix)
+          })
         const seen = new Set()
         const pool = []
         for (const raw of entries ?? []) {
@@ -1306,7 +1453,7 @@
           // FROM / JOIN 后面只该出现表 / 视图。列名、函数、别名在这里都是干扰，
           // 而且排序里「前缀命中」比「上下文」优先 —— 不过滤的话打 item 时
           // item_id（前缀命中）会把 hcm_item（中间包含）顶到第一屏外面。
-          if (context === 'table' && it.kind !== 'table') continue
+          if (context === 'table' && it.kind !== 'table' && !(typingKeyword && it.kind === 'keyword')) continue
           const upper = String(it.name).toUpperCase()
           // 注意：**不跳过与输入完全相同的词**。你打小写 hcm_item、库里是大写 HCM_ITEM，
           // 跳过的话反而提示不出来 —— 而这正是最常发生的情况。
@@ -2069,6 +2216,74 @@
         )
       }
 
+      /** 复制到剪贴板：优先 async API，失败退回 textarea + execCommand（Electron 里偶发不可用）。 */
+      const copyText = async (text) => {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text)
+            return true
+          }
+        } catch {
+          // 落到下面的兜底
+        }
+        try {
+          const ta = document.createElement('textarea')
+          ta.value = text
+          ta.style.position = 'fixed'
+          ta.style.opacity = '0'
+          document.body.appendChild(ta)
+          ta.select()
+          const ok = document.execCommand('copy')
+          document.body.removeChild(ta)
+          return ok
+        } catch {
+          return false
+        }
+      }
+
+      /** CSV 单元格：按 RFC4180 转义（含引号/逗号/换行的才加引号）。 */
+      const csvCell = (v) => {
+        if (v === null || v === undefined) return ''
+        const s = typeof v === 'string' ? v : String(v)
+        return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+      }
+      /** 把二维数据写成 CSV；首行是列名。 */
+      const rowsToCsv = (columns, rows) =>
+        [columns.map(csvCell).join(',')].concat(rows.map((r) => columns.map((_, i) => csvCell(r[i])).join(','))).join('\r\n')
+      /** 触发一次浏览器下载（Blob + a[download]，不经过宿主）。 */
+      const downloadText = (filename, text, mime) => {
+        try {
+          const blob = new Blob([text], { type: mime + ';charset=utf-8' })
+          const url = URL.createObjectURL(blob)
+          const a = document.createElement('a')
+          a.href = url
+          a.download = filename
+          document.body.appendChild(a)
+          a.click()
+          document.body.removeChild(a)
+          window.setTimeout(() => URL.revokeObjectURL(url), 2000)
+          return true
+        } catch {
+          return false
+        }
+      }
+      /** 导出文件名里的时间戳：20261208-153012 */
+      const exportStamp = () => {
+        const d = new Date()
+        const p = (n) => String(n).padStart(2, '0')
+        return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds())
+      }
+
+      /** 滚动容器：统一挂 .dbc-scrollbox（原生滚动条，稳定优先）。 */
+      function FloatScrollBox(props) {
+        const { className, children, ...rest } = props
+        return h(
+          'div',
+          Object.assign({}, rest, { className: (className ? className + ' ' : '') + 'dbc-scrollbox' }),
+          children,
+        )
+      }
+
       function DataTable(props) {
         // maxHeight：调用方自己给的高度上限（SQL 页用它实现「结果表高度可拖」）。
         // 不传就退回 CSS 里的默认值。
@@ -2084,6 +2299,89 @@
         const [dropHint, setDropHint] = useState(null)
         const [menuDrag, setMenuDrag] = useState('')
         const [menuHint, setMenuHint] = useState(null)
+        /** 列宽：{列名: 像素}，按「当前列集合」存 localStorage；空对象 = 全自适应 */
+        const [colWidths, setColWidths] = useState({})
+        // 列宽按「当前列集合」持久化：同一张表/同一组列下次打开还是你的布局。
+        // 布局坏了有列菜单右上角的「初始化列布局」兜底（会同时清掉这份缓存）。
+        const colwKey = 'dsh-db-console.colw:' + cols.join('|').slice(0, 100)
+        useEffect(() => {
+          try {
+            const raw = window.localStorage.getItem(colwKey)
+            setColWidths(raw ? JSON.parse(raw) : {})
+          } catch {
+            setColWidths({})
+          }
+        }, [colSig])
+        /** 拖列头右边缘改宽度；双击把手恢复该列自适应 */
+        const startColResize = (name, event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          const th = event.currentTarget ? event.currentTarget.parentElement : null
+          const startX = event.clientX
+          const startW = th ? Math.round(th.getBoundingClientRect().width) : 120
+          // 开拖前把「当前所有可见列」的实际宽度快照下来，一次补齐，
+          // 这样切到 fixed 布局时不会有列没宽度（那正是之前被挤扁的原因）
+          let latest = { ...colWidths }
+          if (th && th.parentElement) {
+            const cells = Array.from(th.parentElement.children)
+            visible.forEach((col, i) => {
+              const cell = cells[i + 1]
+              if (!latest[col] && cell) latest[col] = Math.round(cell.getBoundingClientRect().width)
+            })
+          }
+          const move = (e) => {
+            const w = Math.max(48, Math.min(900, Math.round(startW + (e.clientX - startX))))
+            latest = { ...latest, [name]: w }
+            setColWidths(latest)
+          }
+          const up = () => {
+            window.removeEventListener('mousemove', move)
+            window.removeEventListener('mouseup', up)
+            try {
+              window.localStorage.setItem(colwKey, JSON.stringify(latest))
+            } catch {
+              // localStorage 不可用就算了
+            }
+          }
+          window.addEventListener('mousemove', move)
+          window.addEventListener('mouseup', up)
+        }
+        const resetColWidth = (name) => {
+          const next = { ...colWidths }
+          delete next[name]
+          setColWidths(next)
+          try {
+            window.localStorage.setItem(colwKey, JSON.stringify(next))
+          } catch {
+            // localStorage 不可用就算了
+          }
+        }
+        /** 一键初始化列布局：列宽回自适应 + 列顺序还原 + 显示全部列 */
+        const resetLayout = () => {
+          setColWidths({})
+          setColOrder(cols.slice())
+          setHiddenCols([])
+          // 连持久化的那份也清掉，否则下次打开这张表又会把旧布局读回来
+          try {
+            window.localStorage.removeItem(colwKey)
+          } catch {
+            // localStorage 不可用就算了
+          }
+          flash('已初始化列布局')
+        }
+        /** 单元格右键菜单：{x,y,colName,value,row} */
+        const [cellMenu, setCellMenu] = useState(null)
+        /** 复制后的轻提示（1 秒后自动消失） */
+        const [toast, setToast] = useState('')
+        const flash = (msg) => {
+          setToast(msg)
+          window.setTimeout(() => setToast(''), 1200)
+        }
+        const copyAndClose = async (text, label) => {
+          const ok = await copyText(text)
+          setCellMenu(null)
+          flash(ok ? '已复制' + label : '复制失败（剪贴板不可用）')
+        }
         useEffect(() => {
           setColOrder(cols.slice())
           setHiddenCols([])
@@ -2107,6 +2405,13 @@
         for (const c of colOrder) if (cols.includes(c) && !hiddenCols.includes(c)) visible.push(c)
         for (const c of cols) if (!visible.includes(c) && !hiddenCols.includes(c)) visible.push(c)
         const at = (name) => cols.indexOf(name)
+        /** 手动列宽模式：table-layout:fixed 下每一列都必须有明确宽度，否则未指定的列会被挤成细条。 */
+        // 只有「每一列都有明确宽度」才切 fixed 布局。
+        // 老版本存过只带一列宽度的残数据，那种直接按自适应渲染，不会再被挤成细条。
+        const hasManualWidth =
+          visible.length > 0 && visible.every((n) => Number(colWidths[n]) > 0)
+        const tableWidth = 34 + visible.reduce((sum, n) => sum + (Number(colWidths[n]) || 0), 0)
+
         const descOf = (name) => comments[at(name)] || null
         // 菜单里也按自定义顺序列，这样两处拖动是一致的
         const menuCols = colOrder.length === cols.length ? colOrder : cols
@@ -2143,7 +2448,7 @@
           setHiddenCols((prev) => (prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name]))
 
         return h(
-          'div',
+          FloatScrollBox,
           {
             className: 'dbc-tablewrap' + (tall ? ' tall' : ''),
             style: maxHeight ? { maxHeight: maxHeight, height: maxHeight } : undefined,
@@ -2151,7 +2456,21 @@
           h(
             'table',
             // zebra：数据结果表用浅色斑马行（列结构 / 主键索引浮层不加这个类，保持深色）
-            { className: 'dbc-table zebra' },
+            {
+              className: 'dbc-table zebra',
+              // 有手动列宽时切到 fixed 布局，列宽才真的生效；否则保持自适应
+              style: hasManualWidth
+                ? { tableLayout: 'fixed', width: tableWidth + 'px', minWidth: '100%' }
+                : undefined,
+            },
+            h(
+              'colgroup',
+              null,
+              h('col', { key: 'rowno', style: { width: '34px' } }),
+              visible.map((n) =>
+                h('col', { key: n, style: colWidths[n] ? { width: colWidths[n] + 'px' } : undefined }),
+              ),
+            ),
             h(
               'thead',
               null,
@@ -2197,6 +2516,18 @@
                       },
                     },
                     name,
+                    // 列宽拖拽把手（贴在列头右边缘；双击恢复自适应）
+                    h('span', {
+                      className: 'dbc-colresize',
+                      title: '拖动调整列宽，双击恢复自适应',
+                      draggable: false,
+                      onDragStart: (e) => e.preventDefault(),
+                      onMouseDown: (e) => startColResize(name, e),
+                      onDoubleClick: (e) => {
+                        e.stopPropagation()
+                        resetColWidth(name)
+                      },
+                    }),
                   ),
                 ),
               ),
@@ -2222,7 +2553,17 @@
                         // 大字段只渲染开头，避免一张表把面板拖死
                         const display = isNull ? '' : full.length > CELL_MAX_CHARS ? full.slice(0, CELL_MAX_CHARS) + '…' : full
                         // 列头悬浮给字段描述；单元格悬浮给这一格的完整值（被截断时靠它看全文）
-                        return h('td', { key: name, title: isNull ? 'NULL' : full, className: isNull ? 'dbc-cell-null' : null }, display)
+                        return h('td', {
+                          key: name,
+                          title: isNull ? 'NULL' : full,
+                          className: isNull ? 'dbc-cell-null' : null,
+                          // 右键：复制这一格 / 整行 / 列名
+                          onContextMenu: (e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setCellMenu({ x: e.clientX, y: e.clientY, colName: name, value: isNull ? '' : full, row })
+                          },
+                        }, display)
                       }),
                     ),
                   ),
@@ -2235,7 +2576,27 @@
                 h(
                   'div',
                   { key: 'menu', className: 'dbc-colmenu', style: { left: colMenu.x + 'px', top: colMenu.y + 'px' } },
-                  h('div', { className: 'dbc-colmenu-title' }, '显示列（' + visible.length + ' / ' + cols.length + '）'),
+                  h(
+                    'div',
+                    { className: 'dbc-colmenu-title' },
+                    h('span', null, '显示列（' + visible.length + ' / ' + cols.length + '）'),
+                    // 初始化布局：列宽回自适应、列顺序还原、显示全部列
+                    h(
+                      'button',
+                      {
+                        className: 'dbc-colmenu-reset',
+                        title: '初始化列布局（列宽回自适应、顺序还原、显示全部列）',
+                        'aria-label': '初始化列布局',
+                        onClick: resetLayout,
+                      },
+                      h(
+                        'svg',
+                        { width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+                        h('path', { d: 'M3 12a9 9 0 1 0 3-6.7' }),
+                        h('path', { d: 'M3 4v5h5' }),
+                      ),
+                    ),
+                  ),
                   menuCols.map((name) =>
                     h(
                       'div',
@@ -2304,6 +2665,32 @@
                 ),
               ]
             : null,
+          // 单元格右键菜单：复制这一格 / 整行 / 列名
+          cellMenu
+            ? [
+                h('div', { key: 'cmask', className: 'dbc-colmenu-mask', onClick: () => setCellMenu(null) }),
+                h(
+                  'div',
+                  {
+                    key: 'cmenu',
+                    className: 'dbc-cellmenu',
+                    style: {
+                      left: Math.min(cellMenu.x, Math.max(8, window.innerWidth - 200)) + 'px',
+                      top: Math.min(cellMenu.y, Math.max(8, window.innerHeight - 140)) + 'px',
+                    },
+                  },
+                  h('div', { className: 'dbc-cellmenu-title' }, cellMenu.colName),
+                  h('button', { className: 'dbc-cellmenu-item', onClick: () => copyAndClose(cellMenu.value, '单元格') }, '复制单元格'),
+                  h(
+                    'button',
+                    { className: 'dbc-cellmenu-item', onClick: () => copyAndClose(Array.isArray(cellMenu.row) ? cellMenu.row.map((v) => (v === null || v === undefined ? '' : String(v))).join('\t') : '', '整行（Tab 分隔）') },
+                    '复制整行',
+                  ),
+                  h('button', { className: 'dbc-cellmenu-item', onClick: () => copyAndClose(cellMenu.colName, '列名') }, '复制列名'),
+                ),
+              ]
+            : null,
+          toast ? h('div', { className: 'dbc-cellmenu-toast' }, toast) : null,
         )
       }
 
@@ -2350,14 +2737,88 @@
       function DbConsole(props) {
         const scope = props?.scope ?? {}
         const ctx = props?.ctx ?? null
+        // 会话隔离：DSH 每个会话有独立的侧栏实例，界面状态按 sessionId 分开存
+        const sessionId = String(
+          props?.sessionId ?? props?.scope?.sessionId ?? props?.scope?.session?.id ?? '',
+        )
+        // 界面记忆开关由插件页的配置项维护（PluginConfigPage），这里只读一次决定存储键
+        const [uiPrefs] = useState(readUiPrefs)
+        // 关闭持久化时用每次挂载都不同的前缀：读不到历史值，也不会污染真实键
+        const volatileId = useRef('v' + Math.random().toString(36).slice(2, 8))
+        const SKEY = (name) =>
+          uiPrefs.persist
+            ? 'dsh-db-console.' + name + (uiPrefs.perSession && sessionId ? ':' + sessionId : '')
+            : 'dsh-db-console.volatile.' + volatileId.current + '.' + name
         /** 跟随宿主主题（深/浅），CSS 挂在根节点上。 */
         const theme = useHostTheme()
         /** 当前工作区绝对路径：所有 host 调用都带上它。 */
         const workspace = scope.cwd || ''
-        const [tab, setTab] = useState('connections')
+        // 切会话会卸载整个面板组件 → 用 localStorage 记住当前页签，回来还是原样
+        const [tab, setTab] = useState(() => {
+          try {
+            const saved = window.localStorage.getItem(SKEY('tab'))
+            return saved === 'browse' || saved === 'sql' || saved === 'connections' ? saved : 'connections'
+          } catch {
+            return 'connections'
+          }
+        })
         const [status, setStatus] = useState(null)
         const [connections, setConnections] = useState([])
-        const [connId, setConnId] = useState('')
+        // 选中的连接本地记忆：下次打开直接用上次那条，不用重新选
+        // 面板可用高度：用根节点实测，给 tab 内容一个确定高度，
+        // 这样「数据预览 / 结果区」这类 flex:1 的区域才能真正吃到剩余空间。
+        const rootRef = useRef(null)
+        const bodyRef = useRef(null)
+        const [bodyHeight, setBodyHeight] = useState(0)
+        const [connId, setConnId] = useState(() => {
+          try {
+            return window.localStorage.getItem(SKEY('connId')) || ''
+          } catch {
+            return ''
+          }
+        })
+        useEffect(() => {
+          const root = rootRef.current
+          const body = bodyRef.current
+          if (!root || !body) return undefined
+          const measure = () => {
+            const rootRect = root.getBoundingClientRect()
+            const bodyRect = body.getBoundingClientRect()
+            const top = bodyRect.top - rootRect.top
+            // root 自身高度可能因为外层 height 链断裂而变成"内容高度" ——
+            // 这时 root.clientHeight 不可信，改按"宿主容器底边 / 窗口底边"取更可信的那个。
+            // 只认窗口底边：上层容器的高度链不可靠（实测会返回内容高度），
+            // 窗口底边是唯一稳定的参照。
+            const bottom = window.innerHeight
+            const avail = Math.max(260, Math.round(bottom - rootRect.top - 16))
+            setBodyHeight(Math.max(220, avail - top))
+          }
+          measure()
+          let ro = null
+          try {
+            ro = new ResizeObserver(measure)
+            ro.observe(root)
+          } catch {
+            // 没有 ResizeObserver 就只测一次
+          }
+          return () => {
+            if (ro) ro.disconnect()
+          }
+        }, [tab])
+
+        // 连接列表加载后校正一次：记住的连接可能已经被删了
+        useEffect(() => {
+          if (connId === '' || connections.length === 0) return
+          if (!connections.some((c) => c.id === connId)) setConnId('')
+        }, [connections, connId])
+        useEffect(() => {
+          try {
+            if (connId === '') window.localStorage.removeItem(SKEY('connId'))
+            else window.localStorage.setItem(SKEY('connId'), connId)
+          } catch {
+            // localStorage 不可用就算了
+          }
+        }, [connId])
         /** 选中的分组：新建连接/分组时落到它下面。空串表示未选中（落在顶层）。 */
         const [selectedGroup, setSelectedGroup] = useState('')
         const [checks, setChecks] = useState({})
@@ -2445,7 +2906,7 @@
         const BROWSE_TOP_DEFAULT = 300
         const [topHeight, setTopHeight] = useState(() => {
           try {
-            const v = Number(window.localStorage.getItem('dsh-db-console.browseTop') || '0')
+            const v = Number(window.localStorage.getItem(SKEY('browseTop')) || '0')
             return v >= 120 && v <= 900 ? v : BROWSE_TOP_DEFAULT
           } catch {
             return BROWSE_TOP_DEFAULT
@@ -2457,7 +2918,7 @@
         const BROWSE_LEFT_DEFAULT = 260
         const [leftWidth, setLeftWidth] = useState(() => {
           try {
-            const v = Number(window.localStorage.getItem('dsh-db-console.browseLeft') || '0')
+            const v = Number(window.localStorage.getItem(SKEY('browseLeft')) || '0')
             return v >= 140 && v <= 720 ? v : BROWSE_LEFT_DEFAULT
           } catch {
             return BROWSE_LEFT_DEFAULT
@@ -2489,8 +2950,11 @@
             const box = boxRef.current
             // 先写 inline 保证拖动时**立刻**跟手（不等 React 重渲染）
             if (box) {
-              if (axis === 'x') box.style.flexBasis = next + 'px'
-              else box.style.height = next + 'px'
+              if (axis === 'x') {
+                // 两个都写：有的栏用 width，有的用 flex:0 0 Npx；只写 flexBasis 时 width 会把拖动盖掉
+                box.style.width = next + 'px'
+                box.style.flexBasis = next + 'px'
+              } else box.style.height = next + 'px'
             }
             // 再把值同步进 state。只靠 inline 是不够的：inline 会在松手后被清掉、
             // 而 React 的 style diff 在「新值 === 旧值时」不会重设 —— 表现成拖动"失效"。
@@ -2533,6 +2997,20 @@
         const attach = current ? current.id : ''
         /** 当前连接的方言；http / 未知库种为 null（数据浏览不可用）。 */
         const dialect = dialectFor(current?.driver)
+        const attachRef = useRef('')
+        attachRef.current = attach
+        // 换连接瞬间就把数据浏览的上一份结果清空：
+        // 否则「读取中…」的那几秒里，左边还是旧库的表、右边还是旧表的结构，很容易看岔。
+        useEffect(() => {
+          setTables([])
+          setActiveTable('')
+          setColumns([])
+          setPreview(null)
+          setSchemas([])
+          setOwner('')
+          setKeyPanel(null)
+          setObjMenu(null)
+        }, [attach])
 
         /** 折叠状态持久化（重开面板保持原样）。 */
         const toggleCollapse = useCallback((groupId) => {
@@ -2608,6 +3086,59 @@
          * **默认只读**：每次换连接都重置回只读，要写必须自己点一下切成可写。
          */
         const [sqlMode, setSqlMode] = useState('ro')
+        /** SQL 编辑器高度：拖分隔条调整，存 localStorage（结果区吃剩余空间） */
+        const [editorHeight, setEditorHeight] = useState(() => {
+          try {
+            const saved = Number(window.localStorage.getItem(SKEY('editorHeight')))
+            return saved >= 120 && saved <= 640 ? saved : 220
+          } catch {
+            return 220
+          }
+        })
+        /** 左侧窗口列表宽度：默认 168px，可拖（存 localStorage），把宽度让给右边编辑器 */
+        const [docsWidth, setDocsWidth] = useState(() => {
+          try {
+            const saved = Number(window.localStorage.getItem(SKEY('docsWidth')))
+            return saved >= 120 && saved <= 420 ? saved : 168
+          } catch {
+            return 168
+          }
+        })
+        const docsBoxRef = useRef(null)
+        const startDocsResize = (event) =>
+          dragSize(event, {
+            boxRef: docsBoxRef,
+            read: () => docsWidth,
+            min: 120,
+            max: 420,
+            axis: 'x',
+            onLive: (w) => setDocsWidth(w),
+            onDone: (w) => {
+              setDocsWidth(w)
+              try {
+                window.localStorage.setItem(SKEY('docsWidth'), String(w))
+              } catch {
+                // localStorage 不可用就算了
+              }
+            },
+          })
+        const startEditorResize = (event) =>
+          dragSize(event, {
+            boxRef: editorBoxRef,
+            read: () => editorHeight,
+            min: 120,
+            max: 640,
+            axis: 'y',
+            onLive: (h) => setEditorHeight(h),
+            onDone: (h) => {
+              setEditorHeight(h)
+              try {
+                window.localStorage.setItem(SKEY('editorHeight'), String(h))
+              } catch {
+                // localStorage 不可用就算了
+              }
+            },
+          })
         /** 插件级写入总闸（read / confirm / write），来自 /status，改完立刻写回 settings。 */
         const [writePolicy, setWritePolicy] = useState('write')
         const changeWritePolicy = useCallback(
@@ -2680,8 +3211,60 @@
           batch: [],
           activeBatch: 0,
         })
-        const [sqlDocs, setSqlDocs] = useState(() => [newSqlDoc('')])
-        const [activeDoc, setActiveDoc] = useState(0)
+        const SQL_DOCS_KEY = SKEY('sqlDocs')
+        /** 从 localStorage 恢复窗口列表（只存 id/连接/SQL 文本，结果不存）。 */
+        const loadSavedDocs = () => {
+          try {
+            const raw = window.localStorage.getItem(SQL_DOCS_KEY)
+            const arr = raw ? JSON.parse(raw) : null
+            if (Array.isArray(arr) && arr.length > 0) {
+              return arr.map((d) =>
+                Object.assign(newSqlDoc(d && d.connId ? d.connId : '', d && typeof d.sql === 'string' ? d.sql : ''), {
+                  id: d && typeof d.id === 'string' && d.id ? d.id : 'd' + Math.random().toString(36).slice(2, 8),
+                }),
+              )
+            }
+          } catch {
+            // 解析失败就当没有
+          }
+          return [newSqlDoc('')]
+        }
+        const [sqlDocs, setSqlDocs] = useState(loadSavedDocs)
+        const [activeDoc, setActiveDoc] = useState(() => {
+          try {
+            const n = Number(window.localStorage.getItem(SKEY('activeDoc')))
+            return Number.isFinite(n) && n > 0 ? n : 0
+          } catch {
+            return 0
+          }
+        })
+        // 记忆的窗口序号可能超出范围（窗口被删过）→ 归零
+        useEffect(() => {
+          if (activeDoc >= sqlDocs.length) setActiveDoc(0)
+        }, [activeDoc, sqlDocs.length])
+
+        // 挂载时把恢复出来的窗口 SQL 放回编辑区（初次渲染 sql 还是空的）
+        useEffect(() => {
+          const doc = sqlDocs[Math.min(activeDoc, sqlDocs.length - 1)]
+          if (doc && doc.sql) setSql(doc.sql)
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, [])
+        // 窗口内容 / 当前窗口 / 当前页签：全部持久化（卸载重挂后能恢复）
+        useEffect(() => {
+          const timer = window.setTimeout(() => {
+            try {
+              window.localStorage.setItem(
+                SQL_DOCS_KEY,
+                JSON.stringify(sqlDocs.map((d) => ({ id: d.id, connId: d.connId, sql: d.sql }))),
+              )
+              window.localStorage.setItem(SKEY('activeDoc'), String(activeDoc))
+              window.localStorage.setItem(SKEY('tab'), tab)
+            } catch {
+              // 存不下就算了
+            }
+          }, 250)
+          return () => window.clearTimeout(timer)
+        }, [sqlDocs, activeDoc, tab])
 
         /** 当前编辑区 → 文档快照（切换 / 新建前调用）。 */
         const snapshotDoc = () => ({
@@ -2796,71 +3379,6 @@
           // addDoc 每次渲染新建，放进依赖会频繁重挂监听；它读的 sqlDocs 由依赖保证是最新
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [sqlDocs, activeDoc])
-
-        /**
-         * 结果表高度：**一个固定的初始值 + 用户自己拖**，不去算「父级剩余多少」。
-         * 试过让结果表吃掉剩余高度（flex / calc），数据一多就崩 —— 固定值最稳。
-         */
-        const [resultHeight, setResultHeight] = useState(() => {
-          try {
-            const saved = Number(window.localStorage.getItem('dsh-db-console.resultHeight'))
-            return saved >= 120 && saved <= 1600 ? saved : 360
-          } catch {
-            return 360
-          }
-        })
-        const resultBoxRef = useRef(null)
-
-        /** SQL 编辑器高度：可拖，存 localStorage。 */
-        const [editorHeight, setEditorHeight] = useState(() => {
-          try {
-            const saved = Number(window.localStorage.getItem('dsh-db-console.editorHeight'))
-            return saved >= 120 && saved <= 900 ? saved : 260
-          } catch {
-            return 260
-          }
-        })
-
-        /** 拖编辑器底部的分隔条改高度（和数据浏览页同一个手感）。 */
-        const startEditorResize = (event) =>
-          dragSize(event, {
-            boxRef: editorBoxRef,
-            read: () => editorHeight,
-            min: 120,
-            max: 900,
-            axis: 'y',
-            // 拖动过程中就更新 state（不只写 inline）—— 这样高度一定跟着走
-            onLive: (h) => setEditorHeight(h),
-            onDone: (h) => {
-              setEditorHeight(h)
-              try {
-                window.localStorage.setItem('dsh-db-console.editorHeight', String(h))
-              } catch {
-                // localStorage 不可用就算了
-              }
-            },
-          })
-
-        /** 拖结果表上方的分隔条改它的高度（双击恢复默认）。 */
-        const startResultResize = (event) =>
-          dragSize(event, {
-            boxRef: resultBoxRef,
-            read: () => resultHeight,
-            min: 120,
-            max: 1600,
-            axis: 'y',
-            // 分隔条在结果表**上方**：往上拖要变高，所以方向反过来
-            invert: true,
-            onLive: (h) => setResultHeight(h),
-            onDone: (h) => {
-              setResultHeight(h)
-              try {
-                window.localStorage.setItem('dsh-db-console.resultHeight', String(h))
-              } catch {
-                // localStorage 不可用就算了
-              }
-            },
-          })
 
         /**
          * 把用户的查询包成「只要某一段行」的形式，让数据库别把整表拉回来。
@@ -3114,6 +3632,8 @@
             setError('')
             try {
               const res = await query(attach, dialect.listSql(who))
+              // 切换连接后旧请求可能才回来：认一下是不是当前连接，避免把旧库的表写进新页面
+              if (attachRef.current !== attach) return
               if (res.ok) {
                 // 按别名取列（http 的 HTTP 通道会打乱键顺序，见 colIndex 的注释）
                 const iT = colIndex(res.columns, 'T', 0)
@@ -3149,15 +3669,30 @@
           setError('')
           try {
             const res = await query(attach, dialect.schemasSql())
+            if (attachRef.current !== attach) return
             if (!res.ok) {
               setError(res.error ?? '读取 schema 失败')
               return
             }
             const list = res.rows.map((r) => String(r[colIndex(res.columns, 'O', 0)]))
+            // 优先用上次这个连接选的 schema（本地记忆），没有再问当前用户。
+            // 关键是：**先确定 pick，再一次性 setSchemas + setOwner** ——
+            // 原来先 setSchemas 再 await 当前用户查询，中间会渲染出第一个 schema（HMCS），
+            // 网络稍慢就能看到"先显示错的、过一会才跳到记忆中的"。
+            let remembered = ''
+            try {
+              remembered = window.localStorage.getItem(SKEY('owner:' + attach)) || ''
+            } catch {
+              remembered = ''
+            }
+            let pick = list.includes(remembered) ? remembered : ''
+            if (pick === '') {
+              const me = await query(attach, dialect.currentUserSql)
+              if (attachRef.current !== attach) return
+              const mine = me.ok && me.rows[0] ? String(me.rows[0][colIndex(me.columns, 'U', 0)]) : ''
+              pick = list.includes(mine) ? mine : (list[0] ?? '')
+            }
             setSchemas(list)
-            const me = await query(attach, dialect.currentUserSql)
-            const mine = me.ok && me.rows[0] ? String(me.rows[0][colIndex(me.columns, 'U', 0)]) : ''
-            const pick = list.includes(mine) ? mine : (list[0] ?? '')
             setOwner(pick)
             await loadTables(pick)
           } catch (e) {
@@ -3182,6 +3717,40 @@
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [tab, attach])
 
+        // schema 也按连接记忆（与表记忆同样的规则：空值不覆盖旧值）
+        useEffect(() => {
+          if (attach === '' || owner === '') return
+          try {
+            window.localStorage.setItem(SKEY('owner:' + attach), owner)
+          } catch {
+            // localStorage 不可用就算了
+          }
+        }, [attach, owner])
+
+        // 数据浏览：记住每张连接上次看的表，切回来/重开面板时自动打开
+        const tableMemoKey = attach ? SKEY('table:' + attach) : ''
+        useEffect(() => {
+          if (tableMemoKey === '' || activeTable === '') return
+          try {
+            window.localStorage.setItem(tableMemoKey, activeTable)
+          } catch {
+            // localStorage 不可用就算了
+          }
+        }, [tableMemoKey, activeTable])
+        useEffect(() => {
+          if (tab !== 'browse' || tableMemoKey === '' || tables.length === 0) return
+          if (activeTable !== '') return
+          let saved = ''
+          try {
+            saved = window.localStorage.getItem(tableMemoKey) || ''
+          } catch {
+            saved = ''
+          }
+          if (saved !== '' && tables.some((t) => t.name === saved)) openTable(saved)
+          // openTable 是 useCallback；这里只在「清单就绪且当前没选表」时恢复一次
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, [tab, tableMemoKey, tables, activeTable])
+
         /** 换 schema：清掉当前预览与排序，重拉表清单。 */
         const pickOwner = (next) => {
           setOwner(next)
@@ -3194,6 +3763,7 @@
         const openTable = useCallback(
           async (name, options) => {
             if (!attach || !name) return
+            const at = attach
             const who = options?.owner ?? owner
             const limit = options?.limit ?? rowLimit
             const sameTable = name === activeTable
@@ -3201,6 +3771,11 @@
             const pageNo = Math.max(1, options?.page ?? (sameTable ? page : 1))
             setPage(pageNo)
             setActiveTable(name)
+            // 换了表就立刻清空旧结构和旧数据：否则加载那几百毫秒里还显示上一张表的内容
+            if (!sameTable) {
+              setColumns([])
+              setPreview(null)
+            }
             setBrowseBusy(true)
             setError('')
             try {
@@ -3209,6 +3784,8 @@
               let colRows = columns
               if (!sameTable || columns.length === 0) {
                 const cols = await query(attach, dialect.columnsSql(queryName(dialect, who), queryName(dialect, name)))
+                // 连接已切走：这份列结构属于上一张库，直接丢弃
+                if (attachRef.current !== at) return
                 if (cols.ok) {
                   // 按别名取值、重排成标准顺序 [列名, 类型, 可空, 描述]：
                   // 下游（buildWhere / 表结构渲染 / 筛选构造器）全按位置用，在这里归一次最省事。
@@ -3237,6 +3814,8 @@
               // 分页交给方言：Oracle 用 ROWNUM（排序要包一层），MySQL / PG 直接 LIMIT / OFFSET
               const sql = dialect.page(core, offset, limit, orderSql !== '')
               const rows = await query(attach, sql)
+              // 同样：切连接后晚到的数据不能覆盖新页面
+              if (attachRef.current !== at) return
               if (rows.ok) {
                 // 摘掉分页辅助列，别让它出现在预览里
                 const rnAt = Array.isArray(rows.columns) ? rows.columns.indexOf('DBC_RN') : -1
@@ -3312,7 +3891,7 @@
             onDone: (h) => {
               setTopHeight(h)
               try {
-                window.localStorage.setItem('dsh-db-console.browseTop', String(h))
+                window.localStorage.setItem(SKEY('browseTop'), String(h))
               } catch {
                 // localStorage 不可用就算了，不影响使用
               }
@@ -3320,22 +3899,32 @@
           })
 
         /** 拖动竖分隔条调整「表列表」栏宽度（140–720px），松手写入 localStorage。 */
-        const startColResize = (event) =>
-          dragSize(event, {
+        const startColResize = (event) => {
+          // 上限按**容器实际宽度**算：侧边栏窄的时候如果还按固定 720 放行，
+          // 右边的表结构会被挤没；而 CSS 的 maxWidth:55% 又会让拖动看起来"没反应"。
+          // 这里改成"右侧至少留 220px"，上限动态跟着容器走。
+          const box = treeBoxRef.current
+          const parent = box && box.parentElement ? box.parentElement : null
+          const parentW = parent ? parent.getBoundingClientRect().width : 600
+          const maxW = Math.max(200, Math.round(parentW) - 220)
+          return dragSize(event, {
             boxRef: treeBoxRef,
             read: () => leftWidthRef.current,
             min: 140,
-            max: 720,
+            max: maxW,
             axis: 'x',
+            // 拖动过程中同步 state：只靠 inline 目标元素若是 flex 简写就容易被 React 覆盖
+            onLive: (w) => setLeftWidth(w),
             onDone: (w) => {
               setLeftWidth(w)
               try {
-                window.localStorage.setItem('dsh-db-console.browseLeft', String(w))
+                window.localStorage.setItem(SKEY('browseLeft'), String(w))
               } catch {
                 // localStorage 不可用就算了
               }
             },
           })
+        }
 
         /** 换预览行数：回到第 1 页并按新行数重查。 */
         const changeRowLimit = (next) => {
@@ -3442,6 +4031,55 @@
          * 执行放编辑器右上角，设置类的东西不该和它挤在同一条工具栏上。
          */
         const [showSettings, setShowSettings] = useState(false)
+        /** 设置浮层的位置（点齿轮时按按钮位置算） */
+        const [settingsPos, setSettingsPos] = useState({ top: 120, left: 60 })
+        const settingsRef = useRef(null)
+        /** 设置浮层内的浮动滚动条：{top,height}，null = 不显示 */
+        const [popBar, setPopBar] = useState(null)
+        const syncPopBar = useCallback(() => {
+          const el = settingsRef.current
+          if (!el) return setPopBar(null)
+          const overflow = el.scrollHeight - el.clientHeight
+          if (overflow <= 1) return setPopBar(null)
+          const height = Math.max(28, (el.clientHeight / el.scrollHeight) * el.clientHeight)
+          const ratio = Math.min(1, Math.max(0, el.scrollTop / overflow))
+          setPopBar({ top: ratio * (el.clientHeight - height), height })
+        }, [])
+        const startPopDrag = (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          const el = settingsRef.current
+          if (!el || !popBar) return
+          const startY = event.clientY
+          const startTop = el.scrollTop
+          const overflow = el.scrollHeight - el.clientHeight
+          const track = el.clientHeight - popBar.height
+          if (overflow <= 0 || track <= 0) return
+          const move = (e) => {
+            const delta = ((e.clientY - startY) / track) * overflow
+            el.scrollTop = Math.min(overflow, Math.max(0, startTop + delta))
+            syncPopBar()
+          }
+          const up = () => {
+            window.removeEventListener('mousemove', move)
+            window.removeEventListener('mouseup', up)
+            syncPopBar()
+          }
+          window.addEventListener('mousemove', move)
+          window.addEventListener('mouseup', up)
+        }
+        useEffect(() => {
+          syncPopBar()
+        }, [showSettings, syncPopBar])
+        // 设置浮层打开时按 Esc 关闭
+        useEffect(() => {
+          if (!showSettings) return undefined
+          const onKey = (e) => {
+            if (e.key === 'Escape') setShowSettings(false)
+          }
+          window.addEventListener('keydown', onKey)
+          return () => window.removeEventListener('keydown', onKey)
+        }, [showSettings])
         /** 缩写表的读写状态（文件在插件目录，面板上不再需要填路径）。 */
         const [shortcutBusy, setShortcutBusy] = useState(false)
 
@@ -3529,6 +4167,10 @@
         const suggestEntries = () => {
           const out = []
           for (const k of SQL_KEYWORDS) out.push({ name: k, kind: 'keyword' })
+          // 按当前连接的库种补上方言关键字（Oracle 的 ROWNUM / MySQL 的 LIMIT 之类）
+          const driver = String(current?.driver ?? '').toLowerCase()
+          const dialect = driver !== '' ? driver : String(dialectForConn(current) ?? '')
+          for (const k of DIALECT_KEYWORDS[dialect] ?? []) out.push({ name: k, kind: 'keyword' })
           for (const f of SQL_FUNCTIONS) out.push({ name: f, kind: 'function' })
           // SQL 页自己读到的表清单优先；没有就退回数据浏览页那份
           const names = sqlTables.length > 0 ? sqlTables : tables.map((t) => t.name)
@@ -3789,7 +4431,12 @@
           // 先把 SQL 里出现过的表的列提前读起来。
           // 否则第一次敲 `a.` 时列还在路上，会什么都不弹（要退格再敲才有），很像坏了。
           for (const table of Object.values(parseSqlTables(value))) ensureColumns(table)
-          const context = clauseContext(value, caret)
+          // 关键：判断子句上下文时**把正在输入的那个词切掉**。
+          // 否则一打完 FROM，clauseContext 就认为「已经在 FROM 后面」，于是只留表名，
+          // 关键字候选被过滤空 → 下拉框刚好在词打全的瞬间消失（用户实测的毛病）。
+          const wordMatch = value.slice(0, caret).match(/[A-Za-z_][A-Za-z0-9_$#]*$/)
+          const typedWord = wordMatch ? wordMatch[0] : ''
+          const context = clauseContext(value, typedWord ? caret - typedWord.length : caret)
           // `别名.` 属于限定符场景，这时只提示那张表的列；SELECT 后面还多给一个「(所有列)」
           // 注意把 value 一起传进去：columnLookup 不能用 state sql（那是上一次的内容）
           const qualified = suggestQualified(value, caret, (q) => columnLookup(q, value), { context })
@@ -4929,7 +5576,11 @@
               )
             : null
 
+          // 工具条/全局权限 与 连接树 拆成两张卡片：视觉上分开，树高了也不会把顶部挤乱
           return h(
+            'div',
+            { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
+            h(
             'div',
             {
               className: 'dbc-card',
@@ -5008,6 +5659,18 @@
               : null,
             groupEditBar,
             confirmBar,
+            ),
+            // 第二张卡片：连接目录树（空白处点一下同样取消选中）
+            h(
+              'div',
+              {
+                className: 'dbc-card',
+                style: { gap: '6px', flex: '1 1 auto', minHeight: 0 },
+                onClick: () => {
+                  setConnId('')
+                  setSelectedGroup('')
+                },
+              },
             tree !== null && total === 0 && groups.length === 0
               ? h(
                   'div',
@@ -5051,6 +5714,7 @@
                       )
                     : null,
                 ),
+            ),
           )
         }
 
@@ -5069,23 +5733,27 @@
           const safePage = Math.min(Math.max(1, resultPage), pageCount)
           const pageRows = visibleRows.slice((safePage - 1) * resultPageSize, safePage * resultPageSize)
           const pageResult = visibleResult ? { ...visibleResult, rows: pageRows, rowCount: pageRows.length } : visibleResult
+          // 和连接管理一致：主体内容（结果区）放到下方单独一张卡片
           return h(
             'div',
-            // 卡片撑满面板；has-result 时编辑器不再撑满（结果表按固定高度加在下面）
-            { className: 'dbc-card dbc-card-fill' + (visibleResult && visibleResult.columns ? ' has-result' : '') },
+            { style: { display: 'flex', flexDirection: 'column', gap: '2px', flex: '1 1 auto', minHeight: 0 } },
+            h(
+            'div',
+            { className: 'dbc-card dbc-card-fill', style: { flex: '0 0 auto' } },
             h(
               'div',
-              { className: 'dbc-row', style: { alignItems: 'stretch', gap: '8px', flexWrap: 'nowrap' } },
+              // 间距归零：左右之间只留那根 8px 分隔条（原来 8+8+8=24px，比数据浏览宽太多）
+              { className: 'dbc-row', style: { alignItems: 'stretch', gap: 0, flexWrap: 'nowrap' } },
               h(
                 'div',
-                // 高度交给 align-items:stretch 撑满整行（右侧有数据源行 + 操作行 + 编辑器，比编辑器本身高）。
-                // 原来写死 maxHeight: editorHeight，左栏就会比右侧矮一截。
-                { className: 'dbc-sqldocs' },
+                // 高度由 align-items:stretch 撑满整行；右列高度 = 数据源行 + 操作行 + 固定 220px 的编辑器，
+                // 所以窗口列表自然和编辑器区域同高，剩下的高度留给下面的常驻结果区。
+                { className: 'dbc-sqldocs', ref: docsBoxRef, style: { flex: '0 0 auto', width: docsWidth + 'px' } },
                 // 「+ 新建」放在左上角，固定住不跟着列表滚
                 h('button', { className: 'dbc-btn sm dbc-sqldocs-add', onClick: addDoc }, '+ 新建'),
                 // 只有窗口列表滚动
                 h(
-                  'div',
+                  FloatScrollBox,
                   { className: 'dbc-sqldocs-list' },
                   sqlDocs.map((doc, i) =>
                     h(
@@ -5123,10 +5791,20 @@
                   ),
                 ),
               ),
+              // 左右之间的竖分隔条：拖它改窗口列表宽度，双击复位
+              h('div', {
+                className: 'dbc-vbar',
+                title: '拖动调整窗口列表宽度，双击恢复默认',
+                onMouseDown: startDocsResize,
+                onDoubleClick: () => setDocsWidth(168),
+              }),
               h(
                 'div',
                 // dbc-sqlcol：竖排 + 吃掉行内剩余高度，末位的结果表再吃掉它的剩余
-                { className: 'dbc-sqlcol', style: { minWidth: 0 } },
+                {
+                  className: 'dbc-sqlcol',
+                  style: { minWidth: 0 },
+                },
                 // 当前窗口的数据源（放右边，跟编辑器走）+ 只读切换 + 地址
                 connPicker(
                   current
@@ -5215,6 +5893,29 @@
                   // 窄宽度下**换行**而不是互相压住：容器允许 wrap，按钮 flex:none 保持原尺寸
                   { className: 'dbc-row', style: { flexWrap: 'wrap', justifyContent: 'flex-end', rowGap: '6px' } },
                   h('span', { style: { flex: '1 1 100%', height: 0 } }),
+                  // 设置：小齿轮放最左，内容走浮层，不占主界面
+                  h(
+                    'button',
+                    {
+                      className: 'dbc-iconbtn dbc-gear' + (showSettings ? ' active' : ''),
+                      style: { flex: 'none' },
+                      title: '设置（缩写替换 / 语法高亮）',
+                      'aria-label': '设置',
+                      onClick: (e) => {
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        setSettingsPos({
+                          top: rect.bottom + 6,
+                          left: Math.max(8, Math.min(rect.left, window.innerWidth - 400)),
+                        })
+                        setShowSettings(!showSettings)
+                      },
+                    },
+                    h('svg', { width: 15, height: 15, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+                      h('circle', { cx: 12, cy: 12, r: 3 }),
+                      h('path', { d: 'M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z' }),
+                    ),
+                  ),
+                  h('span', { style: { flex: '1 1 auto' } }),
                   hasSelection
                     ? h('span', { className: 'dbc-mono dbc-muted', style: { fontSize: '11px', flex: 'none' } }, '只跑选中的那段')
                     : null,
@@ -5228,15 +5929,7 @@
                     },
                     '美化',
                   ),
-                  h(
-                    'button',
-                    {
-                      className: 'dbc-btn sm' + (showSettings ? ' primary' : ''),
-                      style: { flex: 'none' },
-                      onClick: () => setShowSettings(!showSettings),
-                    },
-                    '设置',
-                  ),
+
                   h(
                     'button',
                     {
@@ -5251,7 +5944,7 @@
                 h(
                   'div',
                   // 高度由 CSS 的 flex:1 决定（吃右列剩余），不再写死——底部靠结果表贴底
-                  { className: 'dbc-sqlwrap', ref: editorBoxRef },
+                  { className: 'dbc-sqlwrap', ref: editorBoxRef, style: { height: editorHeight + 'px' } },
                   h(
                     'div',
                     { className: 'dbc-edwrap' },
@@ -5303,7 +5996,40 @@
             // 调高度只走结果表上方那条（拖它、编辑器自动让位，两块始终贴满卡片）。
             // 缩写替换表配置（存 localStorage）
             showSettings
-              ? h(
+              ? [
+                  h('div', { key: 'smask', className: 'dbc-settings-mask', onClick: () => setShowSettings(false) }),
+                  h(
+                  'div',
+                  {
+                    key: 'spop',
+                    className: 'dbc-settings-pop',
+                    ref: settingsRef,
+                    onScroll: syncPopBar,
+                    style: settingsPos,
+                  },
+                  // 浮动滚动条（不占布局宽度，可按住拖动）
+                  popBar
+                    ? h('div', {
+                        key: 'sbar',
+                        className: 'dbc-floatbar',
+                        title: '按住拖动可滚动',
+                        onMouseDown: startPopDrag,
+                        onWheel: (e) => {
+                          const el = settingsRef.current
+                          if (!el) return
+                          el.scrollTop += e.deltaY
+                          syncPopBar()
+                        },
+                        style: { top: popBar.top + 'px', height: popBar.height + 'px' },
+                      })
+                    : null,
+                  h(
+                    'div',
+                    { className: 'dbc-settings-head' },
+                    h('span', null, '设置'),
+                    h('button', { className: 'dbc-settings-x', title: '关闭', 'aria-label': '关闭设置', onClick: () => setShowSettings(false) }, '✕'),
+                  ),
+                  h(
                   'div',
                   { className: 'dbc-builder' },
                   h(
@@ -5337,11 +6063,9 @@
                       '恢复默认',
                     ),
                   ),
-                )
-              : null,
-            // 语法高亮配置（对照 PL/SQL Developer 的「语法高亮」面板）
-            showSettings
-              ? h(
+                  ),
+                  // 语法高亮配置（对照 PL/SQL Developer 的「语法高亮」面板）
+                  h(
                   'div',
                   { className: 'dbc-builder' },
                   h(
@@ -5409,7 +6133,9 @@
                       onChange: (e) => setCustomWords(e.target.value),
                     }),
                   ),
-                )
+                  ),
+                  ),
+                ]
               : null,
             pending
               ? h(
@@ -5426,6 +6152,29 @@
                   ),
                 )
               : null,
+            ),
+            ),
+            ),   // 编辑区卡片
+            // 上下拖动条：放在两张卡片的**中间**（拖它改编辑器高度，结果区自动让位）
+            h('div', {
+              className: 'dbc-dragbar',
+              title: '拖动调整编辑器与结果区的高度，双击恢复默认',
+              onMouseDown: startEditorResize,
+              onDoubleClick: () => setEditorHeight(220),
+            }),
+            // 结果区单独一张卡片：常驻显示，吃满剩余高度
+            h(
+              'div',
+              {
+                className: 'dbc-card' + (visibleResult && visibleResult.columns ? '' : ' is-disabled'),
+                style: { flex: '1 1 auto', minHeight: '160px', display: 'flex', flexDirection: 'column', gap: 0 },
+              },
+            h(
+              'div',
+              { className: 'dbc-sqlresults', style: { flex: '1 1 auto' } },
+              visibleResult && visibleResult.columns
+                ? null
+                : h('div', { className: 'dbc-sqlresults-empty' }, '执行后在下面显示结果'),
             // 多语句结果标签：一条语句一个标签，点着切换（单语句执行时不显示）
             batchResults.length > 1
               ? h(
@@ -5524,6 +6273,42 @@
                       ),
                   h('span', { style: { flex: '1 1 auto' } }),
                   h(
+                    'button',
+                    {
+                      className: 'dbc-btn sm',
+                      style: { flex: 'none' },
+                      title: '导出已取回的全部行（CSV，Excel 可直接打开）',
+                      onClick: () =>
+                        downloadText(
+                          'query-' + exportStamp() + '.csv',
+                          '\uFEFF' + rowsToCsv(visibleResult.columns, visibleRows),
+                          'text/csv',
+                        ),
+                    },
+                    '导出 CSV',
+                  ),
+                  h(
+                    'button',
+                    {
+                      className: 'dbc-btn sm',
+                      style: { flex: 'none' },
+                      title: '导出已取回的全部行（JSON）',
+                      onClick: () =>
+                        downloadText(
+                          'query-' + exportStamp() + '.json',
+                          JSON.stringify(
+                            visibleRows.map((row) =>
+                              Object.fromEntries(visibleResult.columns.map((c, i) => [c, row[i] ?? null])),
+                            ),
+                            null,
+                            2,
+                          ),
+                          'application/json',
+                        ),
+                    },
+                    '导出 JSON',
+                  ),
+                  h(
                     'select',
                     {
                       className: 'dbc-select sm',
@@ -5539,26 +6324,15 @@
                   ),
                 )
               : null,
-            // 结果表高度可拖：固定初始值 + 用户自己调，不去算剩余空间
-            visibleResult && visibleResult.columns
-              ? h('div', {
-                  className: 'dbc-dragbar',
-                  style: { margin: '0' },
-                  title: '拖动调整结果表高度，双击恢复默认',
-                  onMouseDown: startResultResize,
-                  onDoubleClick: () => setResultHeight(360),
-                })
-              : null,
             visibleResult && visibleResult.columns
               ? h(DataTable, {
                   result: pageResult,
                   tall: true,
-                  // 高度就是用户拖的值；空间不够时由 CSS 的 flex-shrink 收，不会溢出外框
-                  maxHeight: resultHeight + 'px',
+                  // 结果区是常驻弹性区域：交给 CSS 吃满剩余高度，不再写死像素
                 })
               : null,
-              ),   // 右列
-            ),     // 编辑器行
+            ),   // 结果区
+            ),   // 结果卡片
           )
         }
 
@@ -5575,29 +6349,25 @@
         const bodyOf = {
           connections: connectionsPage,
           browse: () =>
+            // 不再把整页塞进一张卡：连接行一张卡，下面（表清单 / 数据预览）各自成卡、纵向撑满
             h(
               'div',
-              { className: 'dbc-card' },
-              connPicker(
-                h(
-                  'button',
-                  {
-                    className: 'dbc-btn sm',
-                    style: { flex: 'none' },
-                    title: '重新读取当前连接的表清单',
-                    onClick: loadSchemas,
-                    disabled: browseBusy || !attach || !dialect,
-                  },
-                  browseBusy ? '读取中…' : '读取表清单',
-                ),
-              ),
+              { style: { display: 'flex', flexDirection: 'column', gap: '10px', flex: '1 1 auto', minHeight: 0 } },
               browseInner(),
             ),
           sql: sqlPage,
         }
         /** 数据浏览页在连接选择行之下再放内容：工具栏 / 结构区 / 数据区 纵向排列。 */
         function browseInner() {
-          return h('div', { className: 'dbc-col', style: { gap: '8px' } }, browsePageBody())
+          // flex 撑满：让下面那张「数据预览」卡能吃到剩余高度
+          return h(
+            'div',
+            {
+              className: 'dbc-col',
+              style: { gap: '10px', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' },
+            },
+            browsePageBody(),
+          )
         }
         function browsePageBody() {
           // 模糊过滤：表名 + 表描述都参与，空格分隔多个关键词时要求**全部命中**（AND）。
@@ -5614,11 +6384,17 @@
                   const hay = t.name.toUpperCase() + ' ' + String(t.comment ?? '').toUpperCase()
                   return terms.every((w) => hay.includes(w))
                 })
+          // 表清单可能有几千条：只渲染前 400 条。
+          // 全量渲染时，拖动分隔条会触发成百上千行的重排，主线程被占满 —— 拖动就卡住/像"失效"。
+          const LIST_RENDER_LIMIT = 400
+          const shownRows = shown.slice(0, LIST_RENDER_LIMIT)
           const qualified = activeTable === '' ? '' : qualifiedName(owner, activeTable)
           // 工具栏：横跨整宽，先读清单再挑 schema 再筛表名
           const toolbar = h(
             'div',
             { className: 'dbc-row', key: 'bar', style: { flexWrap: 'nowrap' } },
+            // 连接选择 + schema + 筛选：同一张卡、同一行（display:contents 让 pick 的字段直接排进这行）
+            h('div', { key: 'conn', style: { display: 'contents' } }, connPicker()),
             // 未知库种（没有数据字典实现）时给一句可见说明 —— 否则只能对着一个灰按钮猜原因
             !attach || dialect
               ? null
@@ -5627,50 +6403,81 @@
                   { className: 'dbc-muted', style: { fontSize: '11px', flex: '1 1 auto' } },
                   '当前库种（' + String(current?.driver ?? '?') + '）还没实现数据字典，只能去 SQL 控制台执行 SQL',
                 ),
-            schemas.length > 0
-              ? h(
-                  'select',
-                  {
-                    className: 'dbc-select sm',
-                    style: { flex: 'none', maxWidth: '150px' },
-                    'aria-label': 'schema',
-                    value: owner,
-                    onChange: (e) => pickOwner(e.target.value),
-                  },
-                  schemas.map((s) => h('option', { key: s, value: s }, s)),
-                )
-              : null,
-            h('input', { className: 'dbc-input sm', placeholder: '筛选表名/描述', value: filter, onChange: (e) => setFilter(e.target.value) }),
+            // schema 下拉常驻：没有连接/没读到 schema 时显示占位，而不是留一个空槽位
+            h(
+              'select',
+              {
+                className: 'dbc-select sm',
+                style: { flex: 'none', maxWidth: '170px' },
+                'aria-label': 'schema',
+                disabled: schemas.length === 0,
+                value: owner,
+                onChange: (e) => pickOwner(e.target.value),
+              },
+              schemas.length > 0
+                ? schemas.map((s) => h('option', { key: s, value: s }, s))
+                : h(
+                    'option',
+                    { value: '' },
+                    attach === '' ? '（未选择连接）' : browseBusy ? '（读取中…）' : '（无 schema）',
+                  ),
+            ),
+            h('input', {
+              className: 'dbc-input sm',
+              style: { flex: '1 1 140px', minWidth: 0 },
+              placeholder: '筛选表名/描述',
+              value: filter,
+              onChange: (e) => setFilter(e.target.value),
+            }),
           )
-          // 还没读到表、也没打开具体表：只留工具栏 —— 空架子（左「（空）」右「左侧选一张表」
-          // 再套一块数据预览占位）没有信息量，只是白占一大片地方。
-          if (tables.length === 0 && activeTable === '') {
-            return [h('div', { className: 'dbc-browse-top', key: 'bare', style: { height: 'auto' } }, toolbar)]
-          }
-          // 还没读到表、也没打开具体表：只留工具栏 —— 空架子（左「（空）」右「左侧选一张表」
-          // 再套一块数据预览占位）没有信息量，只是白占一大片地方。
-          if (tables.length === 0 && activeTable === '') {
-            return [h('div', { className: 'dbc-browse-top', key: 'bare', style: { height: 'auto' } }, toolbar)]
-          }
-          return [
+          // 不再走"只留工具栏"的捷径：上下两块卡片常驻，没数据时显示占位，
+          // 这样切换连接/读取中时布局不会突然塌成一条，也不会闪。
+          // 外面再套一层 flex 列容器：让下方「数据预览」这张卡片吃掉剩余高度，
+          // 否则它只按内容高度渲染，下面会留一大片空白。
+          return h(
+            'div',
+            // gap 2 与 SQL 控制台一致：横条夹在两卡之间，不再是一大片空隙
+            { key: 'browse-page', style: { display: 'flex', flexDirection: 'column', gap: '2px', flex: '1 1 auto', minHeight: 0 } },
+            [
             // 上区：高度可拖（下方分隔条），内含工具栏 + 表列表 / 表结构
             h(
               'div',
-              { className: 'dbc-browse-top', key: 'top', ref: topBoxRef, style: { height: topHeight + 'px' } },
+              // 整块（筛选行 + 表清单/结构）放进同一张卡片：schema / 筛选属于这张卡
+              { className: 'dbc-browse-top dbc-card', key: 'top', ref: topBoxRef, style: { height: topHeight + 'px' } },
               toolbar,
             // 上区：左表列表，右表结构（常驻展开，带字段描述）；中间竖条可拖宽度
             h(
               'div',
-              { className: 'dbc-split', key: 'top', style: { gap: 0 } },
+              // 没选连接时整块区域不可交互（鼠标显示禁用），避免半可用状态误导
+              {
+                className:
+                  'dbc-split' +
+                  (attach === '' || tables.length === 0 || browseBusy ? ' is-disabled' : ''),
+                key: 'top',
+                style: { gap: 0 },
+              },
               h(
                 'div',
-                { className: 'dbc-col tree', ref: treeBoxRef, style: { flex: '0 0 ' + leftWidth + 'px', minWidth: 0 } },
+                // maxWidth 兜底：面板变窄时右列（表结构）不会被左边的记忆宽度挤没
+                // 宽度上限 = 容器宽 − 220px（给右侧表结构留位置）；比 55% 更适合窄面板
+                { className: 'dbc-col tree', ref: treeBoxRef, style: { flex: '0 0 ' + leftWidth + 'px', minWidth: '120px' } },
                 h(
-                  'div',
+                  FloatScrollBox,
                   { className: 'dbc-browsetree' },
                   shown.length === 0
-                    ? h('div', { className: 'dbc-browserow dbc-muted' }, '（空）')
-                    : shown.map((t) =>
+                    ? h(
+                        'div',
+                        { className: 'dbc-browserow dbc-muted' },
+                        browseBusy
+                          ? '读取中…'
+                          : tables.length === 0
+                            ? '（未读取到表）'
+                            : filter.trim() !== ''
+                              ? '（没有匹配的表）'
+                              : '（空）',
+                      )
+                    : [
+                      ...shownRows.map((t) =>
                         h(
                           'div',
                           {
@@ -5689,6 +6496,14 @@
                           t.comment ? h('span', { className: 'dbc-objdesc', title: t.comment }, t.comment) : null,
                         ),
                       ),
+                      shown.length > LIST_RENDER_LIMIT
+                        ? h(
+                            'div',
+                            { key: '__more', className: 'dbc-browserow dbc-muted' },
+                            '仅显示前 ' + LIST_RENDER_LIMIT + ' 条（共 ' + shown.length + '），用筛选缩小范围',
+                          )
+                        : null,
+                    ],
                 ),
               ),
               // 竖分隔条：左右拖动改「表列表」宽度，双击回到默认
@@ -5696,7 +6511,11 @@
                 key: 'colbar',
                 className: 'dbc-vbar',
                 title: '拖动调整左右宽度，双击恢复默认',
-                onMouseDown: startColResize,
+                // 不让行上的点击/拖拽抢走 mousedown，避免偶发拖不动
+                onMouseDown: (e) => {
+                  e.stopPropagation()
+                  startColResize(e)
+                },
                 onDoubleClick: () => setLeftWidth(BROWSE_LEFT_DEFAULT),
               }),
               h(
@@ -5720,7 +6539,7 @@
                         h('span', { className: 'dbc-mono dbc-muted', style: { fontSize: '11px', flex: 'none' } }, columns.length + ' 列'),
                       ),
                       h(
-                        'div',
+                        FloatScrollBox,
                         // 高度交给 .dbc-browse-top .dbc-tablewrap 的 flex 控制，
                         // 不能写内联 maxHeight —— 内联优先级更高，会顶住分隔条拖动。
                         { className: 'dbc-tablewrap' },
@@ -5735,7 +6554,17 @@
                           h(
                             'tbody',
                             null,
-                            columns.map((row, i) =>
+                            columns.length === 0
+                              ? h(
+                                  'tr',
+                                  null,
+                                  h(
+                                    'td',
+                                    { colSpan: 4, className: 'dbc-mono dbc-muted' },
+                                    browseBusy ? '读取中…' : '（没有字段）',
+                                  ),
+                                )
+                              : columns.map((row, i) =>
                               h(
                                 'tr',
                                 { key: i },
@@ -5755,13 +6584,13 @@
                       ),
                       // 索引与主键不在这里常驻 —— 右键表清单里的对象名查看
                     )
-                  : h('div', { className: 'dbc-mono dbc-muted' }, '左侧选一张表'),
+                  : h('div', { className: 'dbc-browse-empty', style: { minHeight: '180px' } }, '左侧选一张表'),
               ),
             ),
             ),
-            // 拖动改上区高度；双击回到默认（没打开表时没有下区可分隔，就不显示）
-            activeTable
-              ? h(
+            // 拖动改上区高度；双击回到默认。
+            // 常驻显示（不再依赖是否选了表）——和 SQL 控制台保持一致，任何时候都能拖。
+            h(
                   'div',
                   {
                     className: 'dbc-dragbar',
@@ -5775,13 +6604,27 @@
                       setTopHeight(BROWSE_TOP_DEFAULT)
                     },
                   },
-                )
-              : null,
-            // 下区：数据预览整宽（同样只在打开了表时出现）
-            activeTable
-              ? h(
+                ),
+            // 下区：数据预览整宽（没选表时也给占位，布局保持稳定）
+            h(
               'div',
-              { className: 'dbc-browse-bottom', key: 'bottom', style: { gap: '6px' } },
+              // 独立卡片：和上面「表清单/表结构」那张卡分开（与连接管理一致）；flex 撑满剩余高度
+              {
+                className:
+                  'dbc-browse-bottom dbc-card' + (activeTable === '' || browseBusy ? ' is-disabled' : ''),
+                key: 'bottom',
+                style: { gap: '6px', flex: '1 1 auto', minHeight: '160px' },
+              },
+              !activeTable
+                ? h(
+                    'div',
+                    { key: 'preview-head', className: 'dbc-row', style: { flexWrap: 'nowrap', flex: 'none' } },
+                    h('span', { style: { flex: 'none', fontWeight: 600, fontSize: '12px' } }, '数据预览'),
+                  )
+                : null,
+              !activeTable
+                ? h('div', { className: 'dbc-browse-empty', key: 'preview-ph' }, '选择一张表后，在这里预览数据')
+                : null,
               activeTable
                 ? h(
                     'div',
@@ -5960,9 +6803,14 @@
                     // 列描述按 COLUMN_ID 的顺序传进去，和数据列一一对应
                     columnComments: columns.map((row) => (row[3] == null ? '' : String(row[3]))),
                   })
-                : h('div', { className: 'dbc-mono dbc-muted' }, '（没有数据）'),
-                )
-              : null,
+                : activeTable
+                  ? h(
+                      'div',
+                      { className: 'dbc-browse-empty', style: { minHeight: '120px' } },
+                      browseBusy ? '读取中…' : '（没有数据）',
+                    )
+                  : null,
+                ),
             // 表清单右键菜单
             objMenu
               ? [
@@ -6047,7 +6895,8 @@
                   ),
                 ]
               : null,
-          ]
+            ],
+            )
         }
 
         const tabs = [
@@ -6060,6 +6909,7 @@
           'div',
           {
             className: 'dbc-root',
+            ref: rootRef,
             'data-dbc-theme': theme,
             onClick: (e) => {
               if (e.target === e.currentTarget) {
@@ -6111,7 +6961,103 @@
                 ),
               )
             : null,
-          (bodyOf[tab] ?? connectionsPage)(),
+          // 内容区：高度用实测值钉住，内部的 flex:1（结果区 / 数据预览）才能真正撑满
+          h(
+            'div',
+            {
+              ref: bodyRef,
+              style: {
+                display: 'flex',
+                flexDirection: 'column',
+                minHeight: 0,
+                flex: '1 1 auto',
+                height: bodyHeight > 0 ? bodyHeight + 'px' : undefined,
+              },
+            },
+            (bodyOf[tab] ?? connectionsPage)(),
+          ),
+        )
+      }
+
+      /** 插件配置：界面状态是否持久化、是否按会话隔离。 */
+      const UI_PREFS_KEY = 'dsh-db-console.uiPrefs'
+
+      /** 读界面记忆开关（缺失或损坏时按开启处理）。 */
+      function readUiPrefs() {
+        try {
+          const raw = window.localStorage.getItem(UI_PREFS_KEY)
+          const prefs = raw ? JSON.parse(raw) : null
+          return { persist: prefs?.persist !== false, perSession: prefs?.perSession !== false }
+        } catch {
+          return { persist: true, perSession: true }
+        }
+      }
+
+      /** 写界面记忆开关；存不下就算了（下次读取回落到默认值）。 */
+      function writeUiPrefs(prefs) {
+        try {
+          window.localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs))
+        } catch {
+          // 隐私模式 / 配额满
+        }
+      }
+
+      const CFG_ROW = { display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px', lineHeight: 1.6, cursor: 'pointer' }
+      const CFG_HINT = { opacity: 0.62, fontSize: '11px' }
+
+      /**
+       * 插件页「数据库控制台」的配置项：界面记忆。
+       * 位置：DSH 侧栏 → 插件 → 已安装插件 → 数据库控制台 → 页面里的配置区（plugins.bundle.config）。
+       */
+      function PluginConfigPage() {
+        const [prefs, setPrefs] = useState(readUiPrefs)
+        const patch = (next) => {
+          setPrefs(next)
+          writeUiPrefs(next)
+        }
+        return h(
+          'div',
+          { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+          h('div', { style: { fontSize: '12px', fontWeight: 600 } }, '界面记忆'),
+          h(
+            'div',
+            { style: { ...CFG_HINT, lineHeight: 1.6 } },
+            '本插件的界面状态（当前页签、选中的连接、编辑器与分隔条尺寸…）记在浏览器本地。',
+          ),
+          h(
+            'label',
+            { style: CFG_ROW },
+            h('input', {
+              type: 'checkbox',
+              checked: prefs.persist,
+              onChange: (e) => patch({ ...prefs, persist: e.target.checked }),
+              style: { marginTop: '3px' },
+            }),
+            h(
+              'span',
+              null,
+              '持久化',
+              h('span', { style: CFG_HINT }, '：刷新/重开面板后仍是上次的样子；关掉则只在本次挂载内有效'),
+            ),
+          ),
+          h(
+            'label',
+            { style: { ...CFG_ROW, opacity: prefs.persist ? 1 : 0.55 } },
+            h('input', {
+              type: 'checkbox',
+              disabled: !prefs.persist,
+              checked: prefs.perSession,
+              onChange: (e) => patch({ ...prefs, perSession: e.target.checked }),
+              style: { marginTop: '3px' },
+            }),
+            h(
+              'span',
+              null,
+              '按会话隔离',
+              h('span', { style: CFG_HINT }, '：每个会话各记一份；不勾则所有会话共用同一条记录'),
+            ),
+          ),
+          h('div', { style: { ...CFG_HINT, marginTop: '2px' } }, '改完刷新数据库面板后生效。'),
         )
       }
 
@@ -6134,6 +7080,16 @@
           document.head.appendChild(el)
           return () => el.remove()
         }, 'dsh-db-console: styles')
+        // 插件页的配置项：DSH 侧栏 → 插件 → 已安装插件 → 数据库控制台。
+        // key 必须是组合包名；组合包详情页在读到自己有配置时才会渲染这一段（view 固定为 'page'）。
+        ctx.effect(
+          () =>
+            ctx.slots.inject('plugins.bundle.config', () =>
+              ctx.slots.register({ name: 'plugins.bundle.config', key: name }, PluginConfigPage),
+            ),
+          'dsh-db-console: plugin config',
+        )
+
         // 注册到 DSH 内置右侧栏（不再依赖第三方 dsh-better-sidebar）：
         //   sidebarRightTabs.register  声明页签类型，definition.guide 会自动在「开始」页生成入口卡
         //   slots.register             页签正文与标题
@@ -6162,7 +7118,7 @@
             ctx.slots.inject('sidebar.right.pane.tab', () =>
               ctx.slots.register(
                 { name: 'sidebar.right.pane.tab', key: TAB_ID },
-                (props) => h(DbConsole, { scope: props?.scope ?? {}, ctx }),
+                (props) => h(DbConsole, { scope: props?.scope ?? {}, sessionId: props?.sessionId ?? '', ctx }),
               ),
             ),
           'dsh-db-console: tab body',
