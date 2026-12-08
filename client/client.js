@@ -308,7 +308,7 @@
         'background:var(--dbc-surface);}',
         // 可操作元素统一手型光标（禁用态上面的规则已覆盖）
         '.dbc-root button:not(:disabled),.dbc-root select:not(:disabled),.dbc-root .dbc-browserow:not(.dbc-muted),',
-        '.dbc-root .dbc-trow,.dbc-root .dbc-restab,.dbc-root .dbc-tab{cursor:pointer;}',
+        '.dbc-root .dbc-trow,.dbc-root .dbc-restab{cursor:pointer;}',
         // 占位行（读取中 / 没有匹配 / 未读取到表）不可点：显示禁用光标，不是手型
         '.dbc-root .dbc-browserow.dbc-muted{cursor:not-allowed;}',
         '.dbc-root .dbc-browserow.dbc-muted:hover{background:transparent;}',
@@ -323,7 +323,6 @@
         // 连接表单：两列等宽网格，所有控件同宽（flex 下 select 会按内容收缩，宽度永远对不齐）
         '.dbc-formgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;}',
         '.dbc-formgrid>*{min-width:0;width:100%;box-sizing:border-box;}',
-        '.dbc-spread{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;}',
         '.dbc-muted{color:var(--dbc-text-secondary);}',
         '.dbc-mono{font-family:var(--dbc-mono);font-size:12px;}',
         // 按钮
@@ -526,10 +525,6 @@
         '.dbc-browse-bottom{flex:1 1 auto;min-height:160px;display:flex;flex-direction:column;gap:6px;}',
         // 预览卡：加一道可见边框，明确它是"下方的新卡片"（不是上面卡片的延伸）
         '.dbc-card.dbc-browse-bottom{border:1px solid var(--dbc-separator);}',
-        // 数据浏览：表清单区与数据预览各自成卡片，视觉上和工具栏分开
-        '.dbc-surface-card{background:var(--dbc-surface);border-radius:var(--dbc-radius-card);padding:10px;',
-        'box-sizing:border-box;min-height:0;}',
-        '.dbc-browse-bottom.dbc-surface-card .dbc-tablewrap{flex:1 1 auto;min-height:0;max-height:none;}',
         // 长列表：屏幕外的行跳过布局/绘制，滚动和拖动分隔条都更跟手
         '.dbc-browsetree .dbc-browserow{content-visibility:auto;contain-intrinsic-size:auto 34px;}',
         // 占位框统一：不可交互 → 禁用光标
@@ -559,9 +554,6 @@
         // 表清单里的对象注释
         '.dbc-objdesc{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
         'font-size:10px;color:var(--dbc-text-secondary);text-align:right;font-family:inherit;}',
-        // 主键标记
-        '.dbc-pk{flex:none;margin-left:6px;font-size:9px;padding:0 4px;border-radius:3px;',
-        'background:rgba(10,132,255,.2);color:var(--dbc-accent);font-weight:600;}',
         // 操作符自定义下拉
         '.dbc-opsel{position:relative;flex:none;}',
         '.dbc-opbtn{width:84px;display:flex;justify-content:space-between;align-items:center;gap:4px;cursor:pointer;}',
@@ -584,9 +576,6 @@
         '.dbc-keyrow{display:flex;gap:8px;align-items:center;}',
         '.dbc-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px;}',
         '.dbc-col.tree{flex:0 0 190px;}',
-        // 连接目录：经典树控件（PL/SQL Developer 观感：树线 + 三角 + 图标 + 紧凑行高）
-        '.dbc-msg{color:var(--dbc-success);font-size:12px;white-space:pre-wrap;}',
-        '.dbc-err{color:var(--dbc-danger);font-size:12px;white-space:pre-wrap;}',
         '.dbc-toolbar{display:flex;gap:3px;align-items:center;flex-wrap:wrap;}',
         '.dbc-toolbar .dbc-iconbtn{font-size:13px;padding:3px 8px;}',
         '.dbc-toolbar .dbc-iconbtn.primary{color:var(--dbc-accent);font-weight:700;}',
@@ -606,7 +595,7 @@
         '.dbc-flip{display:inline-block;transform:scaleX(-1);}',
         '.dbc-iconbtn.ok{color:var(--dbc-success);}',
         '.dbc-iconbtn.fail{color:var(--dbc-danger);}',
-        '.dbc-treehead{font-size:11px;color:var(--dbc-text-secondary);padding:0 2px;}',
+        // 连接目录：经典树控件（PL/SQL Developer 观感：树线 + 三角 + 图标 + 紧凑行高）
         '.dbc-tree{position:relative;padding:4px 0;user-select:none;background:transparent;border-radius:0;overflow:visible;}',
         // 一个节点 = 一行 + 子节点块；竖线画在行上，最后一行不画竖线（经典树的关键）
         '.dbc-tnode{display:flex;flex-direction:column;}',
@@ -618,7 +607,6 @@
         '.dbc-trow.active .dbc-tlabel{color:var(--dbc-accent);font-weight:600;}',
         '.dbc-trow.dragging{opacity:.45;}',
         '.dbc-tgroup > .dbc-tlabel{font-weight:600;}',
-        '.dbc-trow.droptarget{outline:1px dashed var(--dbc-accent);outline-offset:-2px;background:var(--dbc-surface-strong);}',
         // 插入线：落点画在该行的上/下沿
         '.dbc-trow.drop-before{position:relative;}',
         '.dbc-trow.drop-before::before{content:\'\';position:absolute;left:2px;right:2px;top:-1px;height:2px;',
@@ -700,7 +688,6 @@
         '.dbc-iconbtn.danger{color:var(--dbc-danger);}',
         '.dbc-iconbtn[disabled]{opacity:.4;cursor:default;}',
         '.dbc-tempty{height:21px;line-height:21px;padding:0 4px 0 2px;font-size:11px;color:var(--dbc-text-secondary);opacity:.8;}',
-        '.dbc-hint{font-size:11px;line-height:1.5;overflow-wrap:anywhere;}',
         '.dbc-browsetree{max-height:300px;overflow:auto;background:var(--dbc-surface);border-radius:var(--dbc-radius-card);}',
         '.dbc-browserow{display:flex;gap:6px;align-items:center;padding:7px 10px;font-size:12px;font-family:var(--dbc-mono);',
         'cursor:pointer;border-bottom:1px solid var(--dbc-separator);transition:background .15s var(--dbc-ease);',
@@ -764,8 +751,6 @@
         // 报错定位：红波浪线（PL/SQL Developer 那个效果）
         '.dbc-sql-error{text-decoration:underline wavy var(--dbc-danger);text-decoration-skip-ink:none;',
         'text-underline-offset:2px;}',
-        '.dbc-sqlerrbar{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dbc-danger);}',
-        '.dbc-sqlerrbar b{font-family:var(--dbc-mono);}',
         // 多语句结果标签：一条语句一个，点着切换
         '.dbc-restabs{display:flex;gap:4px;flex-wrap:wrap;}',
         '.dbc-restab{border:none;background:var(--dbc-surface);color:inherit;border-radius:var(--dbc-radius-pill);',
@@ -800,7 +785,6 @@
         'border:1px solid var(--dbc-separator);border-radius:var(--dbc-radius-ctrl);padding:6px;background:var(--dbc-surface);}',
         '.dbc-sqldocs-list{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:3px;}',
         '.dbc-sqldocs-add{flex:none;margin-bottom:2px;}',
-        '.dbc-sqldocs-sep{flex:none;height:1px;background:var(--dbc-separator);margin:2px 0;}',
         '.dbc-sqldoc{flex:none;display:flex;flex-direction:column;gap:1px;padding:4px 7px;border-radius:4px;cursor:pointer;',
         'font-size:12px;overflow:hidden;}',
         '.dbc-sqldoc:hover{background:var(--dbc-surface-strong);}',
@@ -4584,7 +4568,7 @@
           return h(
             'div',
             options?.vertical
-              ? { className: 'dbc-col dbc-sqldocs-head', style: { gap: '4px', alignItems: 'stretch' } }
+              ? { className: 'dbc-col', style: { gap: '4px', alignItems: 'stretch' } }
               : { className: 'dbc-row' },
             h(
               'div',
@@ -5442,7 +5426,7 @@
               'div',
               {
                 key: conn.id,
-                className: 'dbc-trow dbc-tconn'
+                className: 'dbc-trow'
                   + (conn.id === attach ? ' active' : '')
                   + (drag?.kind === 'conn' && drag.id === conn.id ? ' dragging' : '')
                   + (dropAt?.rowRef === 'c:' + conn.id && dropAt.pos === 'before' ? ' drop-before' : '')
@@ -5867,7 +5851,7 @@
                       errorRaw && errorRaw !== error
                         ? h(
                             'details',
-                            { className: 'dbc-errdetails' },
+                            null,
                             h(
                               'summary',
                               { className: 'dbc-errsummary' },
@@ -6335,16 +6319,6 @@
             ),   // 结果卡片
           )
         }
-
-        const connBanner = () =>
-          h(
-            'div',
-            { className: 'dbc-row' },
-            h('span', { className: 'dbc-mono dbc-muted' }, '当前连接'),
-            current ? h('span', null, current.name) : h('span', { className: 'dbc-muted' }, '（未选择）'),
-            current ? modeBadge(current.mode, current) : null,
-            current ? h('span', { className: 'dbc-mono dbc-muted' }, (current.user ?? '') + '@' + (current.host ?? '') + ':' + (current.port ?? '') + '/' + (current.service ?? '')) : null,
-          )
 
         const bodyOf = {
           connections: connectionsPage,
