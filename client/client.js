@@ -2269,7 +2269,7 @@
         // 表头 / 行号 / 次要提示：比正文小一号；徽标再小一档
         '.dbc-root .dbc-table th,.dbc-root .dbc-th-rowno,.dbc-root .dbc-cell-rowno,',
         '.dbc-root .dbc-muted,.dbc-root .dbc-tcount,.dbc-root .dbc-sqldoc-conn{font-size:12px !important;}',
-        '.dbc-root .dbc-badge{font-size:11px !important;}',
+        '.dbc-root .dbc-badge{font-size:8px !important;padding:1px 5px;line-height:1.5;}',
       ].join('')
 
       /** 滚动容器：统一挂 .dbc-scrollbox（原生滚动条，稳定优先）。 */
