@@ -7309,7 +7309,7 @@
        * 面板级错误边界：渲染抛错时 DSH 只会把这块留白，什么都看不到。
        * 这里把错误画在面板里，至少能看出是哪一句炸的（并写进 console）。
        */
-      class PaneErrorBoundary extends React.Component {
+      class PaneErrorBoundary extends react.Component {
         constructor(props) {
           super(props)
           this.state = { err: null }
