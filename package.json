@@ -3,13 +3,16 @@
   "version": "0.1.0",
   "description": "DSH 侧边栏数据库控制台：Oracle / PostgreSQL / MySQL / MariaDB / 达梦 与 HTTP 通道，连接管理、SQL 控制台与可控写操作",
   "license": "MIT",
-  "author": "nimoxie",
+  "author": "NimoXie",
   "keywords": ["dsh", "dsh-plugin", "database", "sql", "oracle", "mysql", "postgresql", "dameng"],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nimoxie/dsh-db-console.git"
+    "url": "git+https://github.com/NimoXie15/dsh-db-console.git"
   },
-  "homepage": "https://github.com/nimoxie/dsh-db-console#readme",
+  "homepage": "https://github.com/NimoXie15/dsh-db-console#readme",
+  "bugs": {
+    "url": "https://github.com/NimoXie15/dsh-db-console/issues"
+  },
   "files": [
     "lib/",
     "client/",
@@ -24,6 +27,9 @@
     ".": "./lib/index.js",
     "./client": "./client/client.js",
     "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "engines": {
     "node": ">=20",
