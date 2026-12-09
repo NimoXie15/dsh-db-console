@@ -4734,14 +4734,33 @@
           )
         }
 
+        // 路径浏览器上次停留的目录：按模式分开（选文件 / 选目录），存在 localStorage
+        const LASTDIR_KEY = (mode) => 'dbc-lastdir-' + mode
+        const readLastDir = (mode) => {
+          try {
+            return window.localStorage.getItem(LASTDIR_KEY(mode)) || ''
+          } catch {
+            return ''
+          }
+        }
+        const writeLastDir = (mode, dir) => {
+          try {
+            if (dir) window.localStorage.setItem(LASTDIR_KEY(mode), dir)
+          } catch {
+            // localStorage 不可用就算了，下次从盘符起
+          }
+        }
+
         /**
          * 应用内路径浏览器：宿主列目录，点目录进入、点文件选中；给出绝对路径。
          * 比 <input type=file> 靠谱：没有「上传」语义，也不会拿不到完整路径。
          */
         const PathBrowser = (props) => {
           const { workspace, mode, start, title, accepts, onPick, onClose } = props
-          const [pathText, setPathText] = useState(start ?? '')
-          const [view, setView] = useState({ loading: true, error: '', path: start ?? '', parent: '', dirs: [], files: [] })
+          // 没有起始值就回到上次浏览的目录，不用每次从盘符一路点过去
+          const initial = (start ?? '').trim() !== '' ? start : readLastDir(mode)
+          const [pathText, setPathText] = useState(initial)
+          const [view, setView] = useState({ loading: true, error: '', path: initial, parent: '', dirs: [], files: [] })
           const load = (target) => {
             setView((prev) => ({ ...prev, loading: true, error: '' }))
             const exts = accepts && accepts.length > 0 ? '&ext=' + encodeURIComponent(accepts.join(',')) : ''
@@ -4763,6 +4782,7 @@
                     files: res.files ?? [],
                   })
                   setPathText(res.path ?? '')
+                  writeLastDir(mode, res.path ?? '')
                 } else {
                   const raw = (res && res.error) || '读取目录失败'
                   setView((prev) => ({
@@ -4776,7 +4796,7 @@
               .catch((e) => setView((prev) => ({ ...prev, loading: false, error: e instanceof Error ? e.message : String(e) })))
           }
           useEffect(() => {
-            load(start ?? '')
+            load(initial)
             // 只在打开时定位到起始目录
             // eslint-disable-next-line react-hooks/exhaustive-deps
           }, [])
