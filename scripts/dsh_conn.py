@@ -65,9 +65,18 @@ def execute(config, sql, password=None, confirm=None):
     return result
 
 
+def _read_stdin_utf8():
+    """stdin 一律按 UTF-8 读（Windows 默认按 GBK 解码会把中文路径里的反斜杠吃掉）。"""
+    stream = getattr(sys, "stdin", None)
+    buffer = getattr(stream, "buffer", None)
+    if buffer is not None:
+        return buffer.read().decode("utf-8", "replace")
+    return stream.read() if stream is not None else ""
+
+
 def _serve(config, label):
     """宿主协议：请求从 stdin 进，结果以 JSON 从 stdout 出（失败也输出 JSON，不抛裸栈）。"""
-    raw = sys.stdin.read()
+    raw = _read_stdin_utf8()
     if raw.strip() == "":
         return False
     try:

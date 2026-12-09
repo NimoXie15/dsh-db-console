@@ -503,14 +503,28 @@ def run_request(payload):
     fail("未知 mode：" + str(mode))
 
 
+def _read_stdin_utf8():
+    """stdin 一律按 UTF-8 读。
+
+    Windows 上 Python 默认按 ANSI 代码页（简中＝GBK）解码：GBK 的尾字节可以是 0x5C，
+    中文路径里的半个字符会把反斜杠吃掉，JSON 随之变成非法转义（Invalid \\escape）。
+    宿主也设了 PYTHONIOENCODING，这里是第二道保险。
+    """
+    stream = getattr(sys, "stdin", None)
+    buffer = getattr(stream, "buffer", None)
+    if buffer is not None:
+        return buffer.read().decode("utf-8", "replace")
+    return stream.read() if stream is not None else ""
+
+
 def main(argv):
-    raw = sys.stdin.read()
+    raw = _read_stdin_utf8()
     if not raw.strip():
         fail("执行器需要从 stdin 读取 JSON 请求")
     try:
         payload = json.loads(raw)
     except Exception as error:  # noqa: BLE001
-        fail("请求 JSON 解析失败: " + str(error))
+        fail("请求 JSON 解析失败: " + str(error) + "（stdin 必须是 UTF-8）")
 
     config = _prepare(payload)
     label = config.get("name") or config.get("id") or "?"
