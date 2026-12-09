@@ -4967,7 +4967,7 @@
               })
               .catch(() => {})
           }
-          /** 原生文件框选中后浏览器直接读文本：不经过宿主，也不需要有绝对路径 */
+          /** 兜底用的原生文件框：选中后浏览器直接读文本，不经过宿主，也不需要绝对路径 */
           const tnsFileRef = useRef(null)
           const onPickTnsFile = async (event) => {
             const file = event.target.files && event.target.files[0]
@@ -4979,7 +4979,9 @@
               setTnsMsg('读取失败：' + (err instanceof Error ? err.message : String(err)))
             }
           }
-          /** tnsnames.ora 那一行：原生「选择文件…」+ 路径输入 + 别名下拉（TNS 页与「自定义」页共用一份状态）。 */
+          /** tnsnames.ora 那一行：路径输入 + 别名下拉 + 提示（TNS 页与「自定义」页共用一份状态）。
+              「浏览…」优先用 dsh-ui-tweaks 的应用内选择器（能按扩展名过滤、记上次目录）；
+              没装它时才退回浏览器原生文件框——选文件本来就不需要绝对路径，内容浏览器自己能读。 */
           const tnsRow = (placeholder, wrapperClass) =>
             h(
               'div',
@@ -4997,7 +4999,21 @@
                 placeholder,
                 ariaLabel: 'tnsnames.ora 路径',
                 onBrowse: () => {
-                  if (tnsFileRef.current) tnsFileRef.current.click()
+                  const picker = typeof window !== 'undefined' ? window.__DSHUIW_PICK__ : null
+                  if (typeof picker === 'function') {
+                    pickPath({
+                      mode: 'file',
+                      accepts: ['.ora', '.txt'],
+                      start: tnsPath,
+                      title: '选择 tnsnames.ora',
+                      onPick: (full) => {
+                        setTnsPath(full)
+                        readTnsPath(full)
+                      },
+                    })
+                  } else if (tnsFileRef.current) {
+                    tnsFileRef.current.click()
+                  }
                 },
                 action:
                   tnsPath.trim() === ''

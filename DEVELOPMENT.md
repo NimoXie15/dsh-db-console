@@ -19,10 +19,11 @@
 
 ## 依赖：路径选择
 
-- **选文件（tnsnames.ora）用浏览器原生文件框**：`<input type=file accept=".ora,.txt">` + `file.text()`，
-  内容在浏览器里解析，不需要绝对路径、不经过宿主（`/read-text` 只留给手填路径的场景）。
-- **选目录（Instant Client）** 走 `@nimoxie/dsh-ui-tweaks` 的 `window.__DSHUIW_PICK__`（≥0.4.0，
-  对应宿主路由 `/api/ui-tweaks/list-dir`）；没装时提示直接粘贴路径或用自动检测下拉，不静默失败。
+- **主路径**：装了 `@nimoxie/dsh-ui-tweaks`（≥0.4.0）就用它的 `window.__DSHUIW_PICK__`
+  ——选文件按扩展名过滤、记上次目录；选目录同样走它（宿主路由 `/api/ui-tweaks/list-dir`）。
+- **兜底（没装 tweaks）**：选文件退回浏览器原生文件框 `<input type=file accept=".ora,.txt">` + `file.text()`，
+  内容在浏览器解析，不需要绝对路径、不经过宿主；选目录没有等价的原生能力（`webkitdirectory` 只给相对路径），
+  提示粘贴路径或用表单里自动检测到的目录下拉。
 - 本插件不注册 `/list-dir`，也不再自带目录弹窗。
 
 ## 两半区与加载
