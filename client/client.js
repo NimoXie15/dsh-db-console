@@ -7305,6 +7305,48 @@
       /** 页签类型 id；同时用作 slot 的 key。 */
       const TAB_ID = 'dsh-db-console'
 
+      /**
+       * 面板级错误边界：渲染抛错时 DSH 只会把这块留白，什么都看不到。
+       * 这里把错误画在面板里，至少能看出是哪一句炸的（并写进 console）。
+       */
+      class PaneErrorBoundary extends React.Component {
+        constructor(props) {
+          super(props)
+          this.state = { err: null }
+        }
+        static getDerivedStateFromError(err) {
+          return { err }
+        }
+        componentDidCatch(err, info) {
+          try {
+            console.error('[dsh-db-console] panel render failed', err, info)
+          } catch (e) {
+            // console 不可用就算了
+          }
+          // 自愈：草稿/上次表单这类恢复态若本身有毒，清掉它们，下次刷新别再撞同一个坑
+          try {
+            const kill = []
+            for (let i = 0; i < window.localStorage.length; i += 1) {
+              const key = window.localStorage.key(i)
+              if (key && /^dsh-db-console\.(draft:|editing)/.test(key)) kill.push(key)
+            }
+            kill.forEach((key) => window.localStorage.removeItem(key))
+          } catch (e) {
+            // localStorage 不可用就算了
+          }
+        }
+        render() {
+          if (!this.state.err) return this.props.children
+          const message = String((this.state.err && this.state.err.message) || this.state.err)
+          return h(
+            'div',
+            { className: 'dbc-root', 'data-dbc-theme': 'dark' },
+            h('div', { className: 'dbc-notice error' }, '数据库面板渲染失败：' + message),
+            h('div', { className: 'dbc-muted' }, '刷新页面重试；持续出现就把这句话发给作者（完整堆栈在控制台）。'),
+          )
+        }
+      }
+
       /** 页签标题：图标 + 名字。 */
       function TabTitle() {
         return h('span', { className: 'dbc-tab-title' }, h(DbIcon, { size: 16 }), h('span', null, '数据库'))
@@ -7356,7 +7398,8 @@
             ctx.slots.inject('sidebar.right.pane.tab', () =>
               ctx.slots.register(
                 { name: 'sidebar.right.pane.tab', key: TAB_ID },
-                (props) => h(DbConsole, { scope: props?.scope ?? {}, sessionId: props?.sessionId ?? '', ctx }),
+                (props) =>
+                  h(PaneErrorBoundary, null, h(DbConsole, { scope: props?.scope ?? {}, sessionId: props?.sessionId ?? '', ctx })),
               ),
             ),
           'dsh-db-console: tab body',
