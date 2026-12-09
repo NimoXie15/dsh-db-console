@@ -16,7 +16,8 @@
   "files": [
     "lib/",
     "client/",
-    "scripts/",
+    "scripts/db_run.py",
+    "scripts/dsh_conn.py",
     "cordis.patch.yml",
     "README.md",
     "DEVELOPMENT.md"
