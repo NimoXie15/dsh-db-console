@@ -404,6 +404,10 @@
         '.dbc-textarea{font-family:var(--dbc-mono);font-size:12px;line-height:1.5;min-height:120px;resize:vertical;width:100%;box-sizing:border-box;}',
         // 表单高级区（DSN / Instant Client）
         '.dbc-adv{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px dashed var(--dbc-separator);}',
+        // 路径输入：文本框 + 浏览… + 清空（tnsnames.ora / Instant Client 统一这一套）
+        '.dbc-pathfield{display:flex;gap:6px;align-items:center;min-width:0;}',
+        '.dbc-pathfield .dbc-input{flex:1 1 auto;min-width:0;}',
+        '.dbc-pathfield .dbc-pathfield-pick{flex:none;}',
         '.dbc-advtitle{font-size:11px;color:var(--dbc-text-secondary);}',
         '.dbc-adv textarea{font-family:var(--dbc-mono);font-size:12px;line-height:1.4;min-height:52px;resize:vertical;}',
         // 徽标
@@ -2708,27 +2712,29 @@
        * DSH 的主题不一定等于系统主题（设置里可以单独切），所以先读侧边栏容器的真实背景色：
        * 拿到不透明背景就按亮度判，拿不到（透明/渐变）再退回 prefers-color-scheme。
        */
-      function useHostTheme() {
-        const read = () => {
-          try {
-            const probe = document.querySelector('[data-sidebar-right-session]') ?? document.body
-            const bg = getComputedStyle(probe).backgroundColor
-            const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?\)/.exec(bg)
-            if (m) {
-              const alpha = m[4] === undefined ? 1 : Number(m[4])
-              if (alpha > 0.35) {
-                const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255
-                return lum < 0.5 ? 'dark' : 'light'
-              }
+      /** 宿主当前深/浅主题：按侧边栏真实背景亮度判，拿不到再退回系统偏好。 */
+      function readHostTheme() {
+        try {
+          const probe = document.querySelector('[data-sidebar-right-session]') ?? document.body
+          const bg = getComputedStyle(probe).backgroundColor
+          const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?\)/.exec(bg)
+          if (m) {
+            const alpha = m[4] === undefined ? 1 : Number(m[4])
+            if (alpha > 0.35) {
+              const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255
+              return lum < 0.5 ? 'dark' : 'light'
             }
-            return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-          } catch {
-            return 'dark'
           }
+          return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        } catch {
+          return 'dark'
         }
-        const [mode, setMode] = useState(read)
+      }
+
+      function useHostTheme() {
+        const [mode, setMode] = useState(readHostTheme)
         useEffect(() => {
-          const sync = () => setMode(read())
+          const sync = () => setMode(readHostTheme())
           const observer = new MutationObserver(sync)
           observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] })
           if (document.body) observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] })
@@ -2848,6 +2854,46 @@
           }
         })
         const [editing, setEditing] = useState(null)
+        /** 切会话会卸载整个面板：上次打开的表单要重开（连接存在才重开，否则退回列表） */
+        const pendingEditing = useRef()
+        if (pendingEditing.current === undefined) {
+          // 只在首帧读一次；useRef 的初值表达式每帧都会执行，别把 localStorage 读取留在那里
+          try {
+            const raw = window.localStorage.getItem(SKEY('editing'))
+            const data = raw ? JSON.parse(raw) : null
+            pendingEditing.current =
+              data && typeof data === 'object'
+                ? { connId: typeof data.connId === 'string' && data.connId !== '' ? data.connId : null, groupId: data.groupId ?? '' }
+                : null
+          } catch {
+            pendingEditing.current = null
+          }
+        }
+        useEffect(() => {
+          try {
+            if (!editing) window.localStorage.removeItem(SKEY('editing'))
+            else
+              window.localStorage.setItem(
+                SKEY('editing'),
+                JSON.stringify({ connId: editing.conn?.id ?? null, groupId: editing.groupId ?? '' }),
+              )
+          } catch {
+            // localStorage 不可用就算了
+          }
+        }, [editing])
+        useEffect(() => {
+          const want = pendingEditing.current
+          if (!want) return
+          if (want.connId) {
+            if (connections.length === 0) return
+            const conn = connections.find((c) => c.id === want.connId)
+            pendingEditing.current = null
+            if (conn) setEditing({ conn, groupId: '' })
+          } else {
+            pendingEditing.current = null
+            setEditing({ conn: null, groupId: want.groupId ?? '' })
+          }
+        }, [connections])
         const [saveBusy, setSaveBusy] = useState(false)
         const [drag, setDrag] = useState(null)
         /** 拖动落点：rowRef 画线的行（'g:<id>' / 'c:<id>' / 'conn'）、pos 上或下、groupId 归属、before 插到谁前面。 */
@@ -4688,20 +4734,87 @@
           return list
         }
 
+        /**
+         * 路径输入：文本框 + 浏览… + 清空。三处路径字段共用这一套；
+         * 「浏览…」具体走什么由调用方给的回调决定（有 dsh-ui-tweaks 用应用内选择器，否则文件回落原生文件框）。
+         */
+        const PathField = (props) => {
+          const { value, onChange, placeholder, ariaLabel, onBrowse, action } = props
+          return h(
+            'div',
+            { className: 'dbc-pathfield' },
+            h('input', {
+              className: 'dbc-input dbc-mono',
+              value,
+              placeholder,
+              spellCheck: false,
+              'aria-label': ariaLabel ?? placeholder ?? '路径',
+              onChange: (e) => onChange(e.target.value),
+            }),
+            action ?? null,
+            h('button', { className: 'dbc-btn sm dbc-pathfield-pick', onClick: onBrowse }, '浏览…'),
+            value
+              ? h(
+                  'button',
+                  { className: 'dbc-iconbtn', title: '清空', 'aria-label': '清空', onClick: () => onChange('') },
+                  '✕',
+                )
+              : null,
+          )
+        }
+
         const ConnFormView = (props) => {
           // 库种决定要填哪些字段（后端同一份表，见 KIND_SPECS）
           const kinds = status?.kinds ?? []
+          const isEdit = props.initial !== null && props.initial !== undefined
+          /** 草稿键：新建一条、编辑按连接 id 各一份；走 SKEY，受「界面记忆」开关控制 */
+          const draftKey = SKEY('draft:' + (isEdit ? props.initial.id : 'new'))
+          /** 切会话会卸载整个面板 → 填到一半的表单也得能捡回来。密码不进草稿（它只存 secrets.json）。 */
+          const readDraft = () => {
+            try {
+              const raw = window.localStorage.getItem(draftKey)
+              if (!raw) return null
+              const data = JSON.parse(raw)
+              if (!data || typeof data !== 'object' || typeof data.at !== 'number') return null
+              if (Date.now() - data.at > 24 * 60 * 60 * 1000) return null
+              return data
+            } catch {
+              return null
+            }
+          }
+          const [draft] = useState(readDraft)
+          const [draftHint, setDraftHint] = useState(Boolean(draft))
           const [form, setForm] = useState(() => {
             const base = formOf(props.initial)
-            if (props.initial) return base
-            // 新建：端口直接带上当前库种的默认值，不用手填
-            const first = kinds.find((k) => k.id === base.driver) ?? kinds[0] ?? { defaultPort: 1521 }
-            return first?.defaultPort ? { ...base, port: String(first.defaultPort) } : base
+            let seed = base
+            if (!props.initial) {
+              // 新建：端口直接带上当前库种的默认值，不用手填
+              const first = kinds.find((k) => k.id === base.driver) ?? kinds[0] ?? { defaultPort: 1521 }
+              seed = first?.defaultPort ? { ...base, port: String(first.defaultPort) } : base
+            }
+            if (!draft || !draft.form || typeof draft.form !== 'object') return seed
+            // 只回填表单本来就有的字段；密码不回填
+            const merged = { ...seed }
+            for (const key of Object.keys(seed)) {
+              const saved = draft.form[key]
+              if (key !== 'password' && (typeof saved === 'string' || typeof saved === 'number')) merged[key] = saved
+            }
+            return merged
           })
-          const isEdit = props.initial !== null && props.initial !== undefined
           const patch = (part) => {
             setFormError('')
             setForm((prev) => ({ ...prev, ...part }))
+          }
+          /** 清掉草稿后别再把它写回来（保存 / 取消会触发卸载，卸载时还有一次补写） */
+          const draftOff = useRef(false)
+          const clearDraft = (stopSaving) => {
+            // 手动清空（stopSaving=false）后继续编辑仍要能存；保存/取消才彻底停写
+            draftOff.current = stopSaving !== false
+            try {
+              window.localStorage.removeItem(draftKey)
+            } catch {
+              // localStorage 不可用就算了
+            }
           }
           /** 表单一行：左边标签（必填带红星），右边控件。 */
           const field = (label, control, required) =>
@@ -4728,11 +4841,15 @@
               .catch(() => {})
             return () => { alive = false }
           }, [props.initial?.id, workspace])
-          // TNS：用系统文件选择框挑 tnsnames.ora，内容在浏览器里读完就解析，
+          // TNS：路径选择器挑 tnsnames.ora（dsh-ui-tweaks），内容由宿主读完就解析，
           // 选中别名后把整段 DESCRIPTION 填进 DSN（不落盘、不走宿主）
           const [tnsList, setTnsList] = useState([])
-          const [tnsAlias, setTnsAlias] = useState('')
+          const [tnsAlias, setTnsAlias] = useState(() => (draft && typeof draft.tnsAlias === 'string' ? draft.tnsAlias : ''))
           const [tnsMsg, setTnsMsg] = useState('')
+          /** tnsnames.ora 的路径（浏览选中时尽量取绝对路径，手填也认） */
+          const [tnsPath, setTnsPath] = useState(() => (draft && typeof draft.tnsPath === 'string' ? draft.tnsPath : ''))
+          /** 宿主扫出来的 Instant Client 目录，给下拉直接选 */
+          const [clientDirs, setClientDirs] = useState([])
           // 表单自己的报错：挂在卡片里，不冒到面板顶端。
           // （用面板的 setError 会触发父级重渲染，而表单组件是父级里定义的 → 会整体重挂、输入被清空）
           const [formError, setFormError] = useState('')
@@ -4771,7 +4888,10 @@
                   text: '宿主还是旧版本，不支持「用未保存的参数测试」。完全退出 DSH 再启动后可用',
                 })
               } else {
-                setTestMsg({ kind: 'error', text: (res && res.error) || '连接失败' })
+                const text = (res && res.error) || '连接失败'
+                setTestMsg({ kind: 'error', text })
+                // 旧库要切 thick 模式：直接带到能填 Instant Client 的页签，不然提示等于没说
+                if (/Instant Client|thin 模式|DPY-3010/.test(text)) setFormTab('custom')
               }
             } catch (e) {
               setTestMsg({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
@@ -4780,26 +4900,196 @@
             }
           }
           /** Oracle 这类支持 DSN 的库种：基本 / TNS / 自定义 三页（仿 DBeaver） */
-          const [formTab, setFormTab] = useState('basic')
+          const [formTab, setFormTab] = useState(() =>
+            draft && (draft.formTab === 'tns' || draft.formTab === 'custom') ? draft.formTab : 'basic',
+          )
+          /** 边填边存（去抖 400ms）；卸载时再补写一次——切会话/关面板，最后几个字也不丢。
+              必须放在 formTab 之后：useEffect 的依赖数组是渲染期求值的。 */
+          const draftTimer = useRef(null)
+          useEffect(() => {
+            const flush = () => {
+              if (draftOff.current) return
+              try {
+                const safe = { ...form }
+                delete safe.password
+                window.localStorage.setItem(draftKey, JSON.stringify({ form: safe, formTab, tnsPath, tnsAlias, at: Date.now() }))
+              } catch {
+                // localStorage 不可用就算了
+              }
+            }
+            if (draftTimer.current) clearTimeout(draftTimer.current)
+            draftTimer.current = setTimeout(flush, 400)
+            return () => {
+              if (draftTimer.current) clearTimeout(draftTimer.current)
+              flush()
+            }
+          }, [form, formTab, tnsPath, tnsAlias, draftKey])
           const [kindOpen, setKindOpen] = useState(false)
-          const pickTnsFile = async (event) => {
-            const input = event?.target
-            const file = input?.files?.[0]
-            if (!file) return
-            setTnsMsg('')
-            setTnsList([])
-            setTnsAlias('')
+          /** 解析一段 tnsnames.ora 文本，给出别名列表。 */
+          const applyTnsText = (text, label) => {
+            const list = parseTnsNames(text)
+            setTnsList(list)
+            setTnsMsg(label + '：' + (list.length > 0 ? '读到 ' + list.length + ' 个别名，选一个' : '没有解析到别名'))
+          }
+          /** 读取指定路径的 tnsnames.ora（手填路径或浏览选完都走这里，由宿主读文件）。 */
+          const readTnsPath = async (targetArg) => {
+            const target = String(targetArg ?? tnsPath).trim()
+            if (target === '') return
+            setTnsMsg('读取中…')
             try {
-              const text = await file.text()
-              const list = parseTnsNames(text)
-              setTnsList(list)
-              setTnsMsg(file.name + '：' + (list.length > 0 ? '读到 ' + list.length + ' 个别名，选一个' : '没有解析到别名'))
+              const res = await callApi('/read-text', { path: target }, workspace)
+              if (res && res.ok) applyTnsText(res.text, target)
+              else setTnsMsg((res && res.error) || '读取失败')
             } catch (e) {
               setTnsMsg(e instanceof Error ? e.message : String(e))
-            } finally {
-              if (input) input.value = ''
             }
           }
+          // 打开表单时问一下宿主：本机装了哪些 Instant Client，能选就别让人手填
+          useEffect(() => {
+            let alive = true
+            callApi('/oracle-clients', undefined, workspace)
+              .then((res) => {
+                if (alive && res && res.ok) setClientDirs(Array.isArray(res.dirs) ? res.dirs : [])
+              })
+              .catch(() => {})
+            return () => {
+              alive = false
+            }
+          }, [workspace])
+          /** 目录选择器由 @nimoxie/dsh-ui-tweaks 提供（window.__DSHUIW_PICK__）。
+              选文件不走它：浏览器原生文件框就能选，内容也能直接读——不需要绝对路径。 */
+          const pickPath = (options) => {
+            const picker = typeof window !== 'undefined' ? window.__DSHUIW_PICK__ : null
+            if (typeof picker !== 'function') {
+              setFormError(options.missing || '目录选择需要 @nimoxie/dsh-ui-tweaks ≥0.4.0（装好并重启一次）')
+              return
+            }
+            setFormError('')
+            picker(options)
+              .then((picked) => {
+                if (picked) options.onPick(picked)
+              })
+              .catch(() => {})
+          }
+          /** 兜底用的原生文件框：选中后浏览器直接读文本，不经过宿主，也不需要绝对路径 */
+          const tnsFileRef = useRef(null)
+          const onPickTnsFile = async (event) => {
+            const file = event.target.files && event.target.files[0]
+            event.target.value = ''
+            if (!file) return
+            try {
+              applyTnsText(await file.text(), file.name)
+              // 内容是浏览器读的，输入框里的旧路径不再代表来源，清掉免得误导
+              setTnsPath('')
+            } catch (err) {
+              setTnsMsg('读取失败：' + (err instanceof Error ? err.message : String(err)))
+            }
+          }
+          /** tnsnames.ora 那一行：路径输入 + 别名下拉 + 提示（TNS 页与「自定义」页共用一份状态）。
+              「浏览…」优先用 dsh-ui-tweaks 的应用内选择器（能按扩展名过滤、记上次目录）；
+              没装它时才退回浏览器原生文件框——选文件本来就不需要绝对路径，内容浏览器自己能读。 */
+          const tnsRow = (placeholder, wrapperClass) =>
+            h(
+              'div',
+              { className: 'dbc-col ' + wrapperClass, style: { gap: '6px' } },
+              h('input', {
+                type: 'file',
+                accept: '.ora,.txt',
+                ref: tnsFileRef,
+                style: { display: 'none' },
+                onChange: onPickTnsFile,
+              }),
+              PathField({
+                value: tnsPath,
+                onChange: setTnsPath,
+                placeholder,
+                ariaLabel: 'tnsnames.ora 路径',
+                onBrowse: () => {
+                  const picker = typeof window !== 'undefined' ? window.__DSHUIW_PICK__ : null
+                  if (typeof picker === 'function') {
+                    pickPath({
+                      mode: 'file',
+                      accepts: ['.ora', '.txt'],
+                      start: tnsPath,
+                      title: '选择 tnsnames.ora',
+                      onPick: (full) => {
+                        setTnsPath(full)
+                        readTnsPath(full)
+                      },
+                    })
+                  } else if (tnsFileRef.current) {
+                    tnsFileRef.current.click()
+                  }
+                },
+                action:
+                  tnsPath.trim() === ''
+                    ? null
+                    : h('button', { className: 'dbc-btn sm', style: { flex: 'none' }, onClick: () => readTnsPath() }, '读取'),
+              }),
+              tnsList.length > 0
+                ? h(
+                    'select',
+                    {
+                      className: 'dbc-select',
+                      'aria-label': 'TNS 别名',
+                      value: tnsAlias,
+                      onChange: (e) => {
+                        const alias = e.target.value
+                        setTnsAlias(alias)
+                        const hit = tnsList.find((item) => item.alias === alias)
+                        if (hit) patch({ dsn: hit.descriptor })
+                      },
+                    },
+                    h('option', { value: '' }, '选择别名…'),
+                    tnsList.map((item) => h('option', { key: item.alias, value: item.alias }, item.alias)),
+                  )
+                : null,
+              tnsMsg ? h('div', { className: 'dbc-muted' }, tnsMsg) : null,
+            )
+
+          /** Instant Client 目录：路径输入 + 本机检测到的目录下拉（宿主扫 PATH / 常见安装位置）。 */
+          const clientRow = () =>
+            h(
+              'div',
+              { className: 'dbc-col', style: { gap: '6px' } },
+              PathField({
+                value: form.thickLib,
+                onChange: (next) => patch({ thickLib: next }),
+                placeholder: 'Instant Client 目录（thick 模式）',
+                ariaLabel: 'Instant Client 路径',
+                onBrowse: () =>
+                  pickPath({
+                    mode: 'dir',
+                    start: form.thickLib,
+                    title: '选择 Instant Client 目录',
+                    missing: '目录选择需要 @nimoxie/dsh-ui-tweaks ≥0.4.0；也可以直接粘贴路径，或从下面的自动检测里选',
+                    onPick: (next) => patch({ thickLib: next }),
+                  }),
+              }),
+              clientDirs.length > 0
+                ? h(
+                    'select',
+                    {
+                      className: 'dbc-select',
+                      'aria-label': '本机检测到的 Instant Client 目录',
+                      value: '',
+                      onChange: (e) => {
+                        if (e.target.value !== '') {
+                          patch({ thickLib: e.target.value })
+                        }
+                      },
+                    },
+                    h('option', { value: '' }, '已检测到 ' + clientDirs.length + ' 个目录，点这里自动填入'),
+                    clientDirs.map((dir) => h('option', { key: dir, value: dir }, dir)),
+                  )
+                : null,
+              h(
+                'div',
+                { className: 'dbc-muted' },
+                'Oracle 11.2 及更早不支持 thin 模式：装 Instant Client（Basic 包，解压即用）后选解压目录',
+              ),
+            )
+
           const spec = kinds.find((k) => k.id === form.driver) ?? null
           const has = (name) => !spec || (spec.fields ?? []).includes(name)
           const serviceLabel = spec?.serviceLabel ?? '服务名 / 库名'
@@ -4866,6 +5156,7 @@
               const savedId = res.connection?.id ?? form.id
               // 权限单独存（modes.json），保存连接后再同步一次
               if (savedId && form.mode) await callApi('/mode', { id: savedId, mode: form.mode }, workspace)
+              clearDraft()
               setNotice('已保存连接 ' + savedId + '（密码写 secrets.json，不入脚本）')
               setEditing(null)
               await refresh()
@@ -4879,6 +5170,18 @@
             'div',
             { className: 'dbc-card', 'data-conn-tab': has('dsn') ? formTab : 'basic' },
             h('strong', null, isEdit ? '编辑连接 · ' + props.initial.id : '新建连接'),
+            draftHint
+              ? h(
+                  'div',
+                  { className: 'dbc-notice' },
+                  h('span', { className: 'dbc-notice-text' }, '已恢复上次没保存的草稿（密码不存）'),
+                  h(
+                    'button',
+                    { className: 'dbc-notice-x', title: '清空草稿', onClick: () => { clearDraft(false); setDraftHint(false) } },
+                    '✕',
+                  ),
+                )
+              : null,
             formError
               ? h(
                   'div',
@@ -5045,62 +5348,26 @@
                   'div',
                   { className: 'dbc-adv' },
                   h('div', { className: 'dbc-advtitle' }, '高级（可留空）'),
-                  has('dsn')
-                    ? h('textarea', {
-                        className: 'dbc-input dbc-mono tab-custom',
-                        rows: 3,
-                        placeholder: 'DSN：整段描述符，或从 TNS 页选别名自动填入',
-                        'aria-label': 'DSN',
-                        value: form.dsn,
-                        onChange: (e) => patch({ dsn: e.target.value }),
-                      })
-                    : null,
-                  has('dsn')
+                  // TNS 页：路径输入 + 别名下拉（和「自定义」页共用同一份状态）
+                  has('dsn') ? tnsRow('tnsnames.ora 路径', 'tab-tns') : null,
+                  // 自定义页：DSN 描述符 + 从 tnsnames.ora 导入 + Instant Client 目录
+                  has('dsn') || has('thickLib')
                     ? h(
                         'div',
-                        { className: 'dbc-row tab-tns', style: { flexWrap: 'nowrap', alignItems: 'center' } },
-                        h(
-                          'label',
-                          { className: 'dbc-btn sm', style: { flex: 'none', cursor: 'pointer' } },
-                          '选择 tnsnames.ora',
-                          h('input', {
-                            type: 'file',
-                            accept: '.ora,.txt,text/plain',
-                            style: { display: 'none' },
-                            'aria-label': '选择 tnsnames.ora',
-                            onChange: pickTnsFile,
-                          }),
-                        ),
-                        tnsList.length > 0
-                          ? h(
-                              'select',
-                              {
-                                className: 'dbc-select',
-                                style: { flex: '1 1 auto', minWidth: 0 },
-                                'aria-label': 'TNS 别名',
-                                value: tnsAlias,
-                                onChange: (e) => {
-                                  const alias = e.target.value
-                                  setTnsAlias(alias)
-                                  const hit = tnsList.find((item) => item.alias === alias)
-                                  if (hit) patch({ dsn: hit.descriptor })
-                                },
-                              },
-                              h('option', { value: '' }, '选择别名…'),
-                              tnsList.map((item) => h('option', { key: item.alias, value: item.alias }, item.alias)),
-                            )
+                        { className: 'dbc-col tab-custom', style: { gap: '8px' } },
+                        has('dsn')
+                          ? h('textarea', {
+                              className: 'dbc-input dbc-mono',
+                              rows: 3,
+                              placeholder: 'DSN：整段描述符，或选 tnsnames.ora 里的别名自动填入',
+                              'aria-label': 'DSN',
+                              value: form.dsn,
+                              onChange: (e) => patch({ dsn: e.target.value }),
+                            })
                           : null,
+                        has('dsn') ? tnsRow('从 tnsnames.ora 导入（可选）', '') : null,
+                        has('thickLib') ? clientRow() : null,
                       )
-                    : null,
-                  tnsMsg ? h('div', { className: 'dbc-muted', style: { fontSize: '11px' } }, tnsMsg) : null,
-                  has('thickLib')
-                    ? h('input', {
-                        className: 'dbc-input dbc-mono tab-custom',
-                        placeholder: 'Instant Client 路径（thick模式）',
-                        'aria-label': 'Instant Client 路径',
-                        value: form.thickLib,
-                        onChange: (e) => patch({ thickLib: e.target.value }),
-                      })
                     : null,
                 )
               : null,
@@ -5125,7 +5392,7 @@
                 testBusy ? '测试中…' : '测试连接',
               ),
               h('button', { className: 'dbc-btn primary', onClick: save, disabled: saveBusy }, saveBusy ? '保存中…' : '保存'),
-              h('button', { className: 'dbc-btn', onClick: props.onCancel }, '取消'),
+              h('button', { className: 'dbc-btn', onClick: () => { clearDraft(); props.onCancel() } }, '取消'),
             ),
           )
         }
@@ -7073,6 +7340,48 @@
       /** 页签类型 id；同时用作 slot 的 key。 */
       const TAB_ID = 'dsh-db-console'
 
+      /**
+       * 面板级错误边界：渲染抛错时 DSH 只会把这块留白，什么都看不到。
+       * 这里把错误画在面板里，至少能看出是哪一句炸的（并写进 console）。
+       */
+      class PaneErrorBoundary extends react.Component {
+        constructor(props) {
+          super(props)
+          this.state = { err: null }
+        }
+        static getDerivedStateFromError(err) {
+          return { err }
+        }
+        componentDidCatch(err, info) {
+          try {
+            console.error('[dsh-db-console] panel render failed', err, info)
+          } catch (e) {
+            // console 不可用就算了
+          }
+          // 自愈：草稿/上次表单这类恢复态若本身有毒，清掉它们，下次刷新别再撞同一个坑
+          try {
+            const kill = []
+            for (let i = 0; i < window.localStorage.length; i += 1) {
+              const key = window.localStorage.key(i)
+              if (key && /^dsh-db-console\.(draft:|editing)/.test(key)) kill.push(key)
+            }
+            kill.forEach((key) => window.localStorage.removeItem(key))
+          } catch (e) {
+            // localStorage 不可用就算了
+          }
+        }
+        render() {
+          if (!this.state.err) return this.props.children
+          const message = String((this.state.err && this.state.err.message) || this.state.err)
+          return h(
+            'div',
+            { className: 'dbc-root', 'data-dbc-theme': readHostTheme() },
+            h('div', { className: 'dbc-notice error' }, '数据库面板渲染失败：' + message),
+            h('div', { className: 'dbc-muted' }, '刷新页面重试；持续出现就把这句话发给作者（完整堆栈在控制台）。'),
+          )
+        }
+      }
+
       /** 页签标题：图标 + 名字。 */
       function TabTitle() {
         return h('span', { className: 'dbc-tab-title' }, h(DbIcon, { size: 16 }), h('span', null, '数据库'))
@@ -7124,7 +7433,8 @@
             ctx.slots.inject('sidebar.right.pane.tab', () =>
               ctx.slots.register(
                 { name: 'sidebar.right.pane.tab', key: TAB_ID },
-                (props) => h(DbConsole, { scope: props?.scope ?? {}, sessionId: props?.sessionId ?? '', ctx }),
+                (props) =>
+                  h(PaneErrorBoundary, null, h(DbConsole, { scope: props?.scope ?? {}, sessionId: props?.sessionId ?? '', ctx })),
               ),
             ),
           'dsh-db-console: tab body',

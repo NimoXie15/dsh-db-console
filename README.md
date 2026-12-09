@@ -8,7 +8,8 @@
 ### 连接管理
 - 分组树可嵌套、可拖动排序；连接可拖到任意分组
 - 一条连接 = 一个脚本 `<连接id>.py`，参数只有一处真相；连接 id 建好后不可改
-- Oracle 可导入 `tnsnames.ora` 选别名（内容只在浏览器解析，不上传）
+- Oracle 可导入 `tnsnames.ora` 选别名（有 `dsh-ui-tweaks` 时用应用内选择器；没装则退回原生文件框。内容都在浏览器解析、不上传、不需要绝对路径）
+- Instant Client 目录的图形选择用 `@nimoxie/dsh-ui-tweaks` ≥0.4.0；没装时可直接粘贴路径，或用表单里自动检测到的目录下拉
 - 密码**不进脚本、不进审计、不返回浏览器**，单独存 `secrets.json`
 - 删除分组可选「连接退回未分组」或「连脚本一起删」
 
@@ -32,7 +33,8 @@
 ### 界面设置
 - SQL 页工具栏最左的齿轮打开设置浮层：缩写替换、语法高亮配色（Esc 关闭）
 - 「插件」页 → 已安装插件 → 数据库控制台 → 配置区里改**界面记忆**：持久化、按会话隔离
-- 界面状态（页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸）存在浏览器 localStorage，键前缀 `dsh-db-console.`
+- 界面状态（页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 / 填到一半的表单草稿）存在浏览器 localStorage，键前缀 `dsh-db-console.`
+- 切走会话再回来，面板会重开上次那张表单并恢复草稿（密码不进草稿，仍只存 `secrets.json`）
 
 ### 权限：每条连接一个 Agent 权限（默认只读）
 
@@ -67,6 +69,21 @@
 | HTTP SQL 网关 | 无（纯 HTTP） | `<接口地址>`（必填）/ 可选 `<serverId>` |
 
 ## 安装
+
+### 0. 装插件（npm）
+
+```powershell
+# Web / dsh web
+dsh plugin --profile web add @nimoxie/dsh-db-console
+
+# 桌面客户端：用客户端自带的 CLI（PATH 上的 dsh 会被拒）
+& "<安装目录>\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add @nimoxie/dsh-db-console
+
+# 可选：应用内路径选择器（选目录、记上次位置）
+dsh plugin --profile web add @nimoxie/dsh-ui-tweaks@0.4.2
+```
+
+装完完全退出 DSH 再启动。源码 / 本地联调方式见第 3 步。
 
 ### 1. 装驱动
 
@@ -119,7 +136,7 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 | `$DSH_HOME/db-console/settings.json` | `pythonPath`、`scriptsDir` |
 | `$DSH_HOME/db-console/scripts/` | `db_run.py` + `dsh_conn.py` 运行副本 |
 | `$DSH_HOME/db-console/audit.jsonl` | 每次 test / query / execute / 增删改连接与分组 |
-| 浏览器 localStorage `dsh-db-console.*` | 界面记忆：页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 |
+| 浏览器 localStorage `dsh-db-console.*` | 界面记忆：页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 / 表单草稿与上次打开的表单（24 小时后草稿失效） |
 
 ## 常见问题
 
@@ -131,6 +148,13 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 
 **提示缺少 Python 驱动**
 按提示 `pip install` 到**同一个解释器**。`/dsh-db-console/api/status` 的 `pythonDrivers` / `pythonDriversMissing` 能看出装了哪些。
+
+**连接报 `DPY-3010`（或 `DPY-6005`）**
+库太老：`python-oracledb` 的 thin 模式只支持 Oracle 12.1 及以上，11.2 及更早必须用 thick 模式。
+装 [Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client.html)（Basic 包，解压即用，无需安装程序），
+在连接表单「自定义」页点「浏览…」选解压目录（表单会自动列出本机检测到的 Instant Client 目录，可直接选），再点「测试连接」；
+也可以设环境变量 `DSH_DB_CONSOLE_ORACLE_CLIENT` 指向该目录，或把该目录加进 `PATH`。
+验证方式：该目录里应有 `oci.dll`（Windows）/ `libclntsh.so`（Linux）。
 
 **改了代码不生效**
 `client/`：Web 端硬刷新；桌面端完全重启客户端。`lib/`、`scripts/`：完全退出 DSH 再启动。

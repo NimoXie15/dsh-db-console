@@ -17,6 +17,7 @@
       排在字母序后面的视图就查不到 —— SQL 补全的词源因此缺对象。）
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -29,6 +30,8 @@ except Exception:
 
 HERE = Path(__file__).resolve().parent
 ROW_LIMIT = 5000
+# thick 模式要认的客户端库文件名（Windows / Linux / macOS）
+CLIENT_LIB_NAMES = ("oci.dll",) if os.name == "nt" else ("libclntsh.so", "libclntsh.dylib")
 
 WRITE_PREFIXES = (
     "insert",
@@ -190,15 +193,136 @@ def _oracle_dsn(config):
     )
 
 
-def query_oracle(sql, config, password, read_only=True):
+def _oracle_client_dir(config):
+    """thick 模式要的 Instant Client 目录；找不到返回空串。
+
+    顺序：连接里的 thick_lib → DSH_DB_CONSOLE_ORACLE_CLIENT → PATH 里带 oci.dll / libclntsh 的目录。
+    """
+    for raw in (config.get("thick_lib"), os.environ.get("DSH_DB_CONSOLE_ORACLE_CLIENT")):
+        text = str(raw or "").strip()
+        if text:
+            return text
+    for part in str(os.environ.get("PATH") or "").split(os.pathsep):
+        text = part.strip()
+        if text and any(os.path.exists(os.path.join(text, name)) for name in CLIENT_LIB_NAMES):
+            return text
+    return ""
+
+
+def _has_non_ascii(text):
+    try:
+        str(text or "").encode("ascii")
+        return False
+    except UnicodeEncodeError:
+        return True
+
+
+def _ascii_client_dir(lib_dir):
+    """给含中文的 Instant Client 目录建一个纯 ASCII 的目录联接（junction）。
+
+    为什么需要：python-oracledb 在 Windows 的 C 层按 ANSI 代码页取路径，
+    lib_dir 里有中文时加载 oci.dll 会直接失败，报 DPI-1047（看起来像「没装 64 位客户端」，
+    其实客户端是好的）。junction 只是目录映射，不动用户的文件。
+    建不出来就原样返回，由 _oracle_init_client 给出可读提示。
+    """
+    if os.name != "nt" or not lib_dir or not _has_non_ascii(lib_dir):
+        return lib_dir
+    import hashlib
+    import subprocess
+    import tempfile
+
+    # 联接本身也不能在中文路径下：按顺序挑一个 ASCII 的父目录
+    bases = [os.environ.get("LOCALAPPDATA"), os.environ.get("PUBLIC"), tempfile.gettempdir()]
+    base = next((b for b in bases if b and not _has_non_ascii(b) and os.path.isdir(b)), "")
+    if not base:
+        return lib_dir
+    tag = hashlib.sha1(str(lib_dir).encode("utf-8", "replace")).hexdigest()[:10]
+    link = os.path.join(base, "dsh-db-console-oci", tag)
+    lib_name = CLIENT_LIB_NAMES[0]
+    try:
+        if not (os.path.isdir(link) and os.path.exists(os.path.join(link, lib_name))):
+            os.makedirs(os.path.dirname(link), exist_ok=True)
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", link, str(lib_dir)],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        if os.path.isdir(link) and os.path.exists(os.path.join(link, lib_name)):
+            return link
+    except Exception:  # noqa: BLE001 - 建不出联接就退回原路径
+        pass
+    return lib_dir
+
+
+def _oracle_init_client(lib_dir):
+    """初始化 thick 模式；DPI-1047 换成能指导下一步的话。"""
+    import oracledb
+
+    target = _ascii_client_dir(lib_dir)
+    try:
+        oracledb.init_oracle_client(lib_dir=target)
+    except Exception as error:  # noqa: BLE001 - 统一转成可读提示
+        if "DPI-1047" not in str(error):
+            raise
+        raise ValueError(
+            "加载不了 Oracle 客户端库（DPI-1047）。当前填的是：" + str(lib_dir) + "。"
+            "逐条检查：① 目录里要有 64 位的 oci.dll —— 要选 Instant Client Basic 包解压后的根目录，"
+            "不是它的上级目录；② 路径尽量用纯英文：含中文时 Windows 上 python-oracledb 会加载失败，"
+            "这条最容易被忽略；③ 缺 Visual C++ 运行库就补装对应版本。"
+            "最省事：装 Instant Client Basic 19.x（64 位），解压到 C:\\oracle\\instantclient_19_25，再在表单里选它。"
+        ) from error
+
+
+def _thin_hint(found=""):
+    """DPY-3010 的人话：thin 模式不支持 11.2 及更早，给出去哪填什么。"""
+    head = (
+        "这个库版本太老：python-oracledb 的 thin 模式只支持 Oracle 12.1 及以上，"
+        "11.2 及更早的库必须用 thick 模式（加载 Oracle Instant Client）。"
+    )
+    if found:
+        return head + "已找到 Instant Client：" + found + "，把它填进连接表单「自定义」页的「Instant Client 路径」后重试。"
+    return (
+        head
+        + "修法：下载 Oracle Instant Client（Basic 包，解压即用），把解压目录填进连接表单「自定义」页的"
+        + "「Instant Client 路径」，或设环境变量 DSH_DB_CONSOLE_ORACLE_CLIENT 指向该目录。"
+    )
+
+
+def _oracle_connect(config, password):
+    """Oracle 连接：按需切 thick 模式；旧库报 DPY-3010 时自动找一次 Instant Client 再重连。"""
     import oracledb
 
     dsn = _oracle_dsn(config)
-    if config.get("thick_lib"):
-        oracledb.init_oracle_client(lib_dir=config["thick_lib"])
-    connection = oracledb.connect(
-        user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
-    )
+    lib_dir = _oracle_client_dir(config)
+    if lib_dir:
+        _oracle_init_client(lib_dir)
+    try:
+        return oracledb.connect(
+            user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
+        )
+    except oracledb.Error as error:
+        if "DPY-3010" not in str(error):
+            raise
+        # 没配路径，但本机 PATH 里可能有 Instant Client：找到就切 thick 重连一次
+        found = "" if lib_dir else _oracle_client_dir({})
+        if found:
+            try:
+                _oracle_init_client(found)
+            except ValueError:
+                raise
+            try:
+                return oracledb.connect(
+                    user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
+                )
+            except Exception:  # noqa: BLE001 - 重连失败就退回人话提示
+                pass
+        raise ValueError(_thin_hint(lib_dir or found or ""))
+
+
+def query_oracle(sql, config, password, read_only=True):
+    connection = _oracle_connect(config, password)
     try:
         if read_only:
             apply_read_only(connection, "oracle")
@@ -304,14 +428,7 @@ def execute_generic(sql, config, password):
     """通用写入：按库种连接，执行后 COMMIT，返回影响行数。"""
     kind = config.get("kind") or "oracle"
     if kind == "oracle":
-        import oracledb
-
-        dsn = _oracle_dsn(config)
-        if config.get("thick_lib"):
-            oracledb.init_oracle_client(lib_dir=config["thick_lib"])
-        connection = oracledb.connect(
-            user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
-        )
+        connection = _oracle_connect(config, password)
         try:
             cursor = connection.cursor()
             cursor.execute(sql)
@@ -455,14 +572,28 @@ def run_request(payload):
     fail("未知 mode：" + str(mode))
 
 
+def _read_stdin_utf8():
+    """stdin 一律按 UTF-8 读。
+
+    Windows 上 Python 默认按 ANSI 代码页（简中＝GBK）解码：GBK 的尾字节可以是 0x5C，
+    中文路径里的半个字符会把反斜杠吃掉，JSON 随之变成非法转义（Invalid \\escape）。
+    宿主也设了 PYTHONIOENCODING，这里是第二道保险。
+    """
+    stream = getattr(sys, "stdin", None)
+    buffer = getattr(stream, "buffer", None)
+    if buffer is not None:
+        return buffer.read().decode("utf-8", "replace")
+    return stream.read() if stream is not None else ""
+
+
 def main(argv):
-    raw = sys.stdin.read()
+    raw = _read_stdin_utf8()
     if not raw.strip():
         fail("执行器需要从 stdin 读取 JSON 请求")
     try:
         payload = json.loads(raw)
     except Exception as error:  # noqa: BLE001
-        fail("请求 JSON 解析失败: " + str(error))
+        fail("请求 JSON 解析失败: " + str(error) + "（stdin 必须是 UTF-8）")
 
     config = _prepare(payload)
     label = config.get("name") or config.get("id") or "?"

@@ -13,6 +13,33 @@
 | `scripts/db_run.py` | 各库种的连接与执行实现（被连接脚本 import） |
 | `scripts/dsh_conn.py` | 连接脚本的共享外壳：宿主协议（stdin/stdout JSON）与独立 CLI |
 
+## Windows 编码（必看）
+
+Python 的 stdin/stdout 一律按 UTF-8：宿主 `spawn` 时设 `PYTHONIOENCODING=utf-8` + `PYTHONUTF8=1`，
+两个脚本也改用 `sys.stdin.buffer.read().decode("utf-8")`。原因：Windows 上文本模式 stdin 默认按 ANSI
+代码页（简中＝GBK）解码，GBK 尾字节可以是 `0x5C`，中文路径会把 JSON 里的 `\\` 吃掉一个，
+执行器就报 `Invalid \escape`。两层都要有——只靠环境变量，用户手工 `python xxx.py` 时仍会踩。
+
+## Oracle thick 模式与中文路径
+
+Instant Client 目录含中文时，python-oracledb 在 Windows 的 C 层按 ANSI 代码页取路径，加载 `oci.dll`
+直接失败并报 **DPI-1047**（字面像「没装 64 位客户端」，实际客户端是好的）。`_oracle_init_client`
+会先给该目录建一个纯 ASCII 的目录联接（`%LOCALAPPDATA%\dsh-db-console-oci\<hash>`，只是映射、
+不动文件），再交给 `init_oracle_client`；联接建不出来才报错并提示换纯英文路径。
+
+## 面板重挂与草稿
+
+切会话会卸载整个面板，所有组件内 state 都没了。已经落到 localStorage 的有：页签、选中连接、列宽、折叠、分隔条、**连接表单草稿**（键 `dsh-db-console.draft:<连接id|new>`，去抖 400ms，卸载前补写）与**上次打开的表单**（键 `dsh-db-console.editing`，回来时按 connId 重新找到连接再重开）。草稿不含密码字段。
+
+## 依赖：路径选择
+
+- **主路径**：装了 `@nimoxie/dsh-ui-tweaks`（≥0.4.0）就用它的 `window.__DSHUIW_PICK__`
+  ——选文件按扩展名过滤、记上次目录；选目录同样走它（宿主路由 `/api/ui-tweaks/list-dir`）。
+- **兜底（没装 tweaks）**：选文件退回浏览器原生文件框 `<input type=file accept=".ora,.txt">` + `file.text()`，
+  内容在浏览器解析，不需要绝对路径、不经过宿主；选目录没有等价的原生能力（`webkitdirectory` 只给相对路径），
+  提示粘贴路径或用表单里自动检测到的目录下拉。
+- 本插件不注册 `/list-dir`，也不再自带目录弹窗。
+
 ## 两半区与加载
 
 - **host 半区**由 profile 的 `dsh.profile.bundles` 触发，`apply(ctx)` 注册 HTTP 路由、`DbConsole` 工具、`tools/pre-execute` 闸门。
@@ -78,6 +105,7 @@ ctx.slots.inject('sidebar.right.pane.tab.title', () =>
 - host 通过 `spawn(python, [script])` 执行，stdin 送 JSON，stdout 取最后一行 JSON。
 - 解释器探测在 `resolvePython()`：`settings.pythonPath` → 环境变量 → `PATH` → `py` 启动器；候选必须真跑一次，命中后缓存。
 - 缺驱动的错误由 `scriptFailure()` 翻译成「装什么」的人话。
+- **Oracle thick 模式**：`python-oracledb` 的 thin 只支持 12.1 及以上，11.2 及更早只能在连上之前调 `init_oracle_client(lib_dir)`。`db_run.py` 的 `_oracle_connect()` 统一处理：`thick_lib` → `DSH_DB_CONSOLE_ORACLE_CLIENT` → PATH 里带 `oci.dll` / `libclntsh` 的目录；thin 报 `DPY-3010` 时自动切 thick 重连一次，仍失败就抛人话提示。新增 Oracle 连接入口时别绕过它。
 
 ## 开发循环
 
