@@ -4771,7 +4771,10 @@
                   text: '宿主还是旧版本，不支持「用未保存的参数测试」。完全退出 DSH 再启动后可用',
                 })
               } else {
-                setTestMsg({ kind: 'error', text: (res && res.error) || '连接失败' })
+                const text = (res && res.error) || '连接失败'
+                setTestMsg({ kind: 'error', text })
+                // 旧库要切 thick 模式：直接带到能填 Instant Client 的页签，不然提示等于没说
+                if (/Instant Client|thin 模式|DPY-3010/.test(text)) setFormTab('custom')
               }
             } catch (e) {
               setTestMsg({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
@@ -5105,8 +5108,8 @@
                   has('thickLib')
                     ? h(
                         'div',
-                        { className: 'dbc-muted' },
-                        'Oracle 11.2 及更早不支持 thin 模式：装 Instant Client（Basic 包，解压即用），把解压目录填这里',
+                        { className: 'dbc-muted tab-custom' },
+                        'Oracle 11.2 及更早不支持 thin 模式：装 Instant Client（Basic 包，解压即用），把解压目录填到上面的输入框',
                       )
                     : null,
                 )
