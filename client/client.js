@@ -404,6 +404,10 @@
         '.dbc-textarea{font-family:var(--dbc-mono);font-size:12px;line-height:1.5;min-height:120px;resize:vertical;width:100%;box-sizing:border-box;}',
         // 表单高级区（DSN / Instant Client）
         '.dbc-adv{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px dashed var(--dbc-separator);}',
+        // 路径输入：文本框 + 浏览… + 清空（tnsnames.ora / Instant Client 统一这一套）
+        '.dbc-pathfield{display:flex;gap:6px;align-items:center;min-width:0;}',
+        '.dbc-pathfield .dbc-input{flex:1 1 auto;min-width:0;}',
+        '.dbc-pathfield .dbc-pathfield-pick{flex:none;}',
         '.dbc-advtitle{font-size:11px;color:var(--dbc-text-secondary);}',
         '.dbc-adv textarea{font-family:var(--dbc-mono);font-size:12px;line-height:1.4;min-height:52px;resize:vertical;}',
         // 徽标
@@ -4688,6 +4692,50 @@
           return list
         }
 
+        /**
+         * 路径输入：文本框 + 浏览…（可手填、可清空、可挑选），所有路径类字段共用一套操作逻辑。
+         * mode='dir' 用 webkitdirectory 选目录；浏览器拿不到绝对路径时由调用方决定怎么提示。
+         */
+        const PathField = (props) => {
+          const { value, onChange, mode, placeholder, ariaLabel, onPicked, action } = props
+          return h(
+            'div',
+            { className: 'dbc-pathfield' },
+            h('input', {
+              className: 'dbc-input dbc-mono',
+              value,
+              placeholder,
+              spellCheck: false,
+              'aria-label': ariaLabel ?? placeholder ?? '路径',
+              onChange: (e) => onChange(e.target.value),
+            }),
+            action ?? null,
+            h(
+              'label',
+              { className: 'dbc-btn sm dbc-pathfield-pick' },
+              '浏览…',
+              h('input', {
+                type: 'file',
+                style: { display: 'none' },
+                ...(mode === 'dir' ? { webkitdirectory: '' } : { accept: '.ora,.txt,text/plain' }),
+                'aria-label': (ariaLabel ?? '路径') + '：浏览',
+                onChange: (e) => {
+                  const first = e.target.files && e.target.files[0]
+                  e.target.value = ''
+                  if (first) onPicked?.(first)
+                },
+              }),
+            ),
+            value
+              ? h(
+                  'button',
+                  { className: 'dbc-iconbtn dbc-pathfield-x', title: '清空', 'aria-label': '清空', onClick: () => onChange('') },
+                  '✕',
+                )
+              : null,
+          )
+        }
+
         const ConnFormView = (props) => {
           // 库种决定要填哪些字段（后端同一份表，见 KIND_SPECS）
           const kinds = status?.kinds ?? []
@@ -4733,6 +4781,11 @@
           const [tnsList, setTnsList] = useState([])
           const [tnsAlias, setTnsAlias] = useState('')
           const [tnsMsg, setTnsMsg] = useState('')
+          /** tnsnames.ora 的路径（浏览选中时尽量取绝对路径，手填也认） */
+          const [tnsPath, setTnsPath] = useState('')
+          /** 宿主扫出来的 Instant Client 目录，给下拉直接选 */
+          const [clientDirs, setClientDirs] = useState([])
+          const [clientMsg, setClientMsg] = useState('')
           // 表单自己的报错：挂在卡片里，不冒到面板顶端。
           // （用面板的 setError 会触发父级重渲染，而表单组件是父级里定义的 → 会整体重挂、输入被清空）
           const [formError, setFormError] = useState('')
@@ -4785,24 +4838,141 @@
           /** Oracle 这类支持 DSN 的库种：基本 / TNS / 自定义 三页（仿 DBeaver） */
           const [formTab, setFormTab] = useState('basic')
           const [kindOpen, setKindOpen] = useState(false)
-          const pickTnsFile = async (event) => {
-            const input = event?.target
-            const file = input?.files?.[0]
-            if (!file) return
+          /** 解析一段 tnsnames.ora 文本，给出别名列表。 */
+          const applyTnsText = (text, label) => {
+            const list = parseTnsNames(text)
+            setTnsList(list)
+            setTnsMsg(label + '：' + (list.length > 0 ? '读到 ' + list.length + ' 个别名，选一个' : '没有解析到别名'))
+          }
+          /** 浏览选中文件后：优先用绝对路径（Electron 的 File.path），浏览器只给文件名。 */
+          const pickTnsFile = async (file) => {
+            const abs = typeof file.path === 'string' && file.path !== '' ? file.path : file.name
+            setTnsPath(abs)
             setTnsMsg('')
             setTnsList([])
             setTnsAlias('')
             try {
-              const text = await file.text()
-              const list = parseTnsNames(text)
-              setTnsList(list)
-              setTnsMsg(file.name + '：' + (list.length > 0 ? '读到 ' + list.length + ' 个别名，选一个' : '没有解析到别名'))
+              applyTnsText(await file.text(), file.name)
             } catch (e) {
               setTnsMsg(e instanceof Error ? e.message : String(e))
-            } finally {
-              if (input) input.value = ''
             }
           }
+          /** 手填路径后由宿主读文件（浏览器读不到任意本地路径）。 */
+          const readTnsPath = async () => {
+            const target = tnsPath.trim()
+            if (target === '') return
+            setTnsMsg('读取中…')
+            try {
+              const res = await callApi('/read-text', { path: target }, workspace)
+              if (res && res.ok) applyTnsText(res.text, target)
+              else setTnsMsg((res && res.error) || '读取失败')
+            } catch (e) {
+              setTnsMsg(e instanceof Error ? e.message : String(e))
+            }
+          }
+          // 打开表单时问一下宿主：本机装了哪些 Instant Client，能选就别让人手填
+          useEffect(() => {
+            let alive = true
+            callApi('/oracle-clients', undefined, workspace)
+              .then((res) => {
+                if (alive && res && res.ok) setClientDirs(Array.isArray(res.dirs) ? res.dirs : [])
+              })
+              .catch(() => {})
+            return () => {
+              alive = false
+            }
+          }, [workspace])
+          /** tnsnames.ora 那一行：路径输入 + 别名下拉 + 提示（TNS 页与「自定义」页共用一份状态）。 */
+          const tnsRow = (placeholder, wrapperClass) =>
+            h(
+              'div',
+              { className: 'dbc-col ' + wrapperClass, style: { gap: '6px' } },
+              PathField({
+                value: tnsPath,
+                onChange: setTnsPath,
+                mode: 'file',
+                placeholder,
+                ariaLabel: 'tnsnames.ora 路径',
+                onPicked: pickTnsFile,
+                action:
+                  tnsPath.trim() === ''
+                    ? null
+                    : h('button', { className: 'dbc-btn sm', style: { flex: 'none' }, onClick: readTnsPath }, '读取'),
+              }),
+              tnsList.length > 0
+                ? h(
+                    'select',
+                    {
+                      className: 'dbc-select',
+                      'aria-label': 'TNS 别名',
+                      value: tnsAlias,
+                      onChange: (e) => {
+                        const alias = e.target.value
+                        setTnsAlias(alias)
+                        const hit = tnsList.find((item) => item.alias === alias)
+                        if (hit) patch({ dsn: hit.descriptor })
+                      },
+                    },
+                    h('option', { value: '' }, '选择别名…'),
+                    tnsList.map((item) => h('option', { key: item.alias, value: item.alias }, item.alias)),
+                  )
+                : null,
+              tnsMsg ? h('div', { className: 'dbc-muted' }, tnsMsg) : null,
+            )
+
+          /** Instant Client 目录：路径输入 + 本机检测到的目录下拉（宿主扫 PATH / 常见安装位置）。 */
+          const clientRow = () =>
+            h(
+              'div',
+              { className: 'dbc-col', style: { gap: '6px' } },
+              PathField({
+                value: form.thickLib,
+                onChange: (next) => patch({ thickLib: next }),
+                mode: 'dir',
+                placeholder: 'Instant Client 目录（thick 模式）',
+                ariaLabel: 'Instant Client 路径',
+                onPicked: (file) => {
+                  // webkitdirectory 给出的是目录里的文件：用相对路径的层数把「所选根目录」还原出来
+                  const full = typeof file.path === 'string' ? file.path : ''
+                  const depth = String(file.webkitRelativePath || '').split('/').filter(Boolean).length
+                  if (full === '' || depth === 0) {
+                    setClientMsg('浏览器拿不到完整目录路径，请把绝对路径粘进来')
+                    return
+                  }
+                  const sep = full.includes('\\') ? '\\' : '/'
+                  const parts = full.split(/[\\/]/)
+                  patch({ thickLib: parts.slice(0, Math.max(1, parts.length - (depth - 1))).join(sep) })
+                  setClientMsg('')
+                },
+              }),
+              clientDirs.length > 0
+                ? h(
+                    'select',
+                    {
+                      className: 'dbc-select',
+                      'aria-label': '本机检测到的 Instant Client 目录',
+                      value: '',
+                      onChange: (e) => {
+                        if (e.target.value !== '') {
+                          patch({ thickLib: e.target.value })
+                          setClientMsg('')
+                        }
+                      },
+                    },
+                    h('option', { value: '' }, '已检测到 ' + clientDirs.length + ' 个目录，点这里自动填入'),
+                    clientDirs.map((dir) => h('option', { key: dir, value: dir }, dir)),
+                  )
+                : null,
+              clientMsg
+                ? h('div', { className: 'dbc-notice error' }, h('span', { className: 'dbc-notice-text' }, clientMsg))
+                : null,
+              h(
+                'div',
+                { className: 'dbc-muted' },
+                'Oracle 11.2 及更早不支持 thin 模式：装 Instant Client（Basic 包，解压即用）后选解压目录',
+              ),
+            )
+
           const spec = kinds.find((k) => k.id === form.driver) ?? null
           const has = (name) => !spec || (spec.fields ?? []).includes(name)
           const serviceLabel = spec?.serviceLabel ?? '服务名 / 库名'
@@ -5048,68 +5218,25 @@
                   'div',
                   { className: 'dbc-adv' },
                   h('div', { className: 'dbc-advtitle' }, '高级（可留空）'),
-                  has('dsn')
-                    ? h('textarea', {
-                        className: 'dbc-input dbc-mono tab-custom',
-                        rows: 3,
-                        placeholder: 'DSN：整段描述符，或从 TNS 页选别名自动填入',
-                        'aria-label': 'DSN',
-                        value: form.dsn,
-                        onChange: (e) => patch({ dsn: e.target.value }),
-                      })
-                    : null,
-                  has('dsn')
+                  // TNS 页：路径输入 + 别名下拉（和「自定义」页共用同一份状态）
+                  has('dsn') ? tnsRow('tnsnames.ora 路径', 'tab-tns') : null,
+                  // 自定义页：DSN 描述符 + 从 tnsnames.ora 导入 + Instant Client 目录
+                  has('dsn') || has('thickLib')
                     ? h(
                         'div',
-                        { className: 'dbc-row tab-tns', style: { flexWrap: 'nowrap', alignItems: 'center' } },
-                        h(
-                          'label',
-                          { className: 'dbc-btn sm', style: { flex: 'none', cursor: 'pointer' } },
-                          '选择 tnsnames.ora',
-                          h('input', {
-                            type: 'file',
-                            accept: '.ora,.txt,text/plain',
-                            style: { display: 'none' },
-                            'aria-label': '选择 tnsnames.ora',
-                            onChange: pickTnsFile,
-                          }),
-                        ),
-                        tnsList.length > 0
-                          ? h(
-                              'select',
-                              {
-                                className: 'dbc-select',
-                                style: { flex: '1 1 auto', minWidth: 0 },
-                                'aria-label': 'TNS 别名',
-                                value: tnsAlias,
-                                onChange: (e) => {
-                                  const alias = e.target.value
-                                  setTnsAlias(alias)
-                                  const hit = tnsList.find((item) => item.alias === alias)
-                                  if (hit) patch({ dsn: hit.descriptor })
-                                },
-                              },
-                              h('option', { value: '' }, '选择别名…'),
-                              tnsList.map((item) => h('option', { key: item.alias, value: item.alias }, item.alias)),
-                            )
+                        { className: 'dbc-col tab-custom', style: { gap: '8px' } },
+                        has('dsn')
+                          ? h('textarea', {
+                              className: 'dbc-input dbc-mono',
+                              rows: 3,
+                              placeholder: 'DSN：整段描述符，或选 tnsnames.ora 里的别名自动填入',
+                              'aria-label': 'DSN',
+                              value: form.dsn,
+                              onChange: (e) => patch({ dsn: e.target.value }),
+                            })
                           : null,
-                      )
-                    : null,
-                  tnsMsg ? h('div', { className: 'dbc-muted', style: { fontSize: '11px' } }, tnsMsg) : null,
-                  has('thickLib')
-                    ? h('input', {
-                        className: 'dbc-input dbc-mono tab-custom',
-                        placeholder: 'Instant Client 路径（thick模式）',
-                        'aria-label': 'Instant Client 路径',
-                        value: form.thickLib,
-                        onChange: (e) => patch({ thickLib: e.target.value }),
-                      })
-                    : null,
-                  has('thickLib')
-                    ? h(
-                        'div',
-                        { className: 'dbc-muted tab-custom' },
-                        'Oracle 11.2 及更早不支持 thin 模式：装 Instant Client（Basic 包，解压即用），把解压目录填到上面的输入框',
+                        has('dsn') ? tnsRow('从 tnsnames.ora 导入（可选）', '') : null,
+                        has('thickLib') ? clientRow() : null,
                       )
                     : null,
                 )
