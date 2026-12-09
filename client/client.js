@@ -4952,12 +4952,12 @@
               alive = false
             }
           }, [workspace])
-          /** 路径选择器由 @nimoxie/dsh-ui-tweaks 提供（window.__DSHUIW_PICK__）；
-              它记目录、按扩展名过滤，这边不再自带一套弹窗。没装就直说。 */
+          /** 目录选择器由 @nimoxie/dsh-ui-tweaks 提供（window.__DSHUIW_PICK__）。
+              选文件不走它：浏览器原生文件框就能选，内容也能直接读——不需要绝对路径。 */
           const pickPath = (options) => {
             const picker = typeof window !== 'undefined' ? window.__DSHUIW_PICK__ : null
             if (typeof picker !== 'function') {
-              setFormError('路径选择器需要 @nimoxie/dsh-ui-tweaks ≥0.4.0（装好并重启一次）')
+              setFormError(options.missing || '目录选择需要 @nimoxie/dsh-ui-tweaks ≥0.4.0（装好并重启一次）')
               return
             }
             setFormError('')
@@ -4967,27 +4967,38 @@
               })
               .catch(() => {})
           }
-          /** tnsnames.ora 那一行：路径输入 + 别名下拉 + 提示（TNS 页与「自定义」页共用一份状态）。 */
+          /** 原生文件框选中后浏览器直接读文本：不经过宿主，也不需要有绝对路径 */
+          const tnsFileRef = useRef(null)
+          const onPickTnsFile = async (event) => {
+            const file = event.target.files && event.target.files[0]
+            event.target.value = ''
+            if (!file) return
+            try {
+              applyTnsText(await file.text(), file.name)
+            } catch (err) {
+              setTnsMsg('读取失败：' + (err instanceof Error ? err.message : String(err)))
+            }
+          }
+          /** tnsnames.ora 那一行：原生「选择文件…」+ 路径输入 + 别名下拉（TNS 页与「自定义」页共用一份状态）。 */
           const tnsRow = (placeholder, wrapperClass) =>
             h(
               'div',
               { className: 'dbc-col ' + wrapperClass, style: { gap: '6px' } },
+              h('input', {
+                type: 'file',
+                accept: '.ora,.txt',
+                ref: tnsFileRef,
+                style: { display: 'none' },
+                onChange: onPickTnsFile,
+              }),
               PathField({
                 value: tnsPath,
                 onChange: setTnsPath,
                 placeholder,
                 ariaLabel: 'tnsnames.ora 路径',
-                onBrowse: () =>
-                  pickPath({
-                    mode: 'file',
-                    accepts: ['.ora', '.txt'],
-                    start: tnsPath,
-                    title: '选择 tnsnames.ora',
-                    onPick: (full) => {
-                      setTnsPath(full)
-                      readTnsPath(full)
-                    },
-                  }),
+                onBrowse: () => {
+                  if (tnsFileRef.current) tnsFileRef.current.click()
+                },
                 action:
                   tnsPath.trim() === ''
                     ? null
@@ -5029,6 +5040,7 @@
                     mode: 'dir',
                     start: form.thickLib,
                     title: '选择 Instant Client 目录',
+                    missing: '目录选择需要 @nimoxie/dsh-ui-tweaks ≥0.4.0；也可以直接粘贴路径，或从下面的自动检测里选',
                     onPick: (next) => patch({ thickLib: next }),
                   }),
               }),

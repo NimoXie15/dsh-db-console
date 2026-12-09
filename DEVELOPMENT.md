@@ -17,12 +17,13 @@
 
 切会话会卸载整个面板，所有组件内 state 都没了。已经落到 localStorage 的有：页签、选中连接、列宽、折叠、分隔条、**连接表单草稿**（键 `dsh-db-console.draft:<连接id|new>`，去抖 400ms，卸载前补写）与**上次打开的表单**（键 `dsh-db-console.editing`，回来时按 connId 重新找到连接再重开）。草稿不含密码字段。
 
-## 依赖：路径选择器
+## 依赖：路径选择
 
-连接表单的「浏览…」不再自带弹窗，改调 `@nimoxie/dsh-ui-tweaks` 暴露的
-`window.__DSHUIW_PICK__({ mode, accepts, start, title })`（≥0.4.0；宿主路由
-`/api/ui-tweaks/list-dir` 负责列目录）。缺这个插件时表单给出提示，不静默失败。
-本插件不再注册 `/list-dir`；选中文件后的读取仍走自己的 `/read-text`。
+- **选文件（tnsnames.ora）用浏览器原生文件框**：`<input type=file accept=".ora,.txt">` + `file.text()`，
+  内容在浏览器里解析，不需要绝对路径、不经过宿主（`/read-text` 只留给手填路径的场景）。
+- **选目录（Instant Client）** 走 `@nimoxie/dsh-ui-tweaks` 的 `window.__DSHUIW_PICK__`（≥0.4.0，
+  对应宿主路由 `/api/ui-tweaks/list-dir`）；没装时提示直接粘贴路径或用自动检测下拉，不静默失败。
+- 本插件不注册 `/list-dir`，也不再自带目录弹窗。
 
 ## 两半区与加载
 
