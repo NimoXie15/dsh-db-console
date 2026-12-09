@@ -70,6 +70,21 @@
 
 ## 安装
 
+### 0. 装插件（npm）
+
+```powershell
+# Web / dsh web
+dsh plugin --profile web add @nimoxie/dsh-db-console
+
+# 桌面客户端：用客户端自带的 CLI（PATH 上的 dsh 会被拒）
+& "<安装目录>\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add @nimoxie/dsh-db-console
+
+# 可选：应用内路径选择器（选目录、记上次位置）
+dsh plugin --profile web add @nimoxie/dsh-ui-tweaks@0.4.2
+```
+
+装完完全退出 DSH 再启动。源码 / 本地联调方式见第 3 步。
+
 ### 1. 装驱动
 
 插件本身是纯 JS，**每条连接都靠本机 Python 去连库**。先确定用哪个解释器，再装对应驱动：
