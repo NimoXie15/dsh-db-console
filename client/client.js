@@ -4846,26 +4846,6 @@
           const [tnsPath, setTnsPath] = useState(() => (draft && typeof draft.tnsPath === 'string' ? draft.tnsPath : ''))
           /** 宿主扫出来的 Instant Client 目录，给下拉直接选 */
           const [clientDirs, setClientDirs] = useState([])
-          /** 边填边存（去抖 400ms）；卸载时再补写一次——切会话/关面板，最后几个字也不丢 */
-          const draftTimer = useRef(null)
-          useEffect(() => {
-            const flush = () => {
-              if (draftOff.current) return
-              try {
-                const safe = { ...form }
-                delete safe.password
-                window.localStorage.setItem(draftKey, JSON.stringify({ form: safe, formTab, tnsPath, tnsAlias, at: Date.now() }))
-              } catch {
-                // localStorage 不可用就算了
-              }
-            }
-            if (draftTimer.current) clearTimeout(draftTimer.current)
-            draftTimer.current = setTimeout(flush, 400)
-            return () => {
-              if (draftTimer.current) clearTimeout(draftTimer.current)
-              flush()
-            }
-          }, [form, formTab, tnsPath, tnsAlias, draftKey])
           // 表单自己的报错：挂在卡片里，不冒到面板顶端。
           // （用面板的 setError 会触发父级重渲染，而表单组件是父级里定义的 → 会整体重挂、输入被清空）
           const [formError, setFormError] = useState('')
@@ -4919,6 +4899,27 @@
           const [formTab, setFormTab] = useState(() =>
             draft && (draft.formTab === 'tns' || draft.formTab === 'custom') ? draft.formTab : 'basic',
           )
+          /** 边填边存（去抖 400ms）；卸载时再补写一次——切会话/关面板，最后几个字也不丢。
+              必须放在 formTab 之后：useEffect 的依赖数组是渲染期求值的。 */
+          const draftTimer = useRef(null)
+          useEffect(() => {
+            const flush = () => {
+              if (draftOff.current) return
+              try {
+                const safe = { ...form }
+                delete safe.password
+                window.localStorage.setItem(draftKey, JSON.stringify({ form: safe, formTab, tnsPath, tnsAlias, at: Date.now() }))
+              } catch {
+                // localStorage 不可用就算了
+              }
+            }
+            if (draftTimer.current) clearTimeout(draftTimer.current)
+            draftTimer.current = setTimeout(flush, 400)
+            return () => {
+              if (draftTimer.current) clearTimeout(draftTimer.current)
+              flush()
+            }
+          }, [form, formTab, tnsPath, tnsAlias, draftKey])
           const [kindOpen, setKindOpen] = useState(false)
           /** 解析一段 tnsnames.ora 文本，给出别名列表。 */
           const applyTnsText = (text, label) => {
