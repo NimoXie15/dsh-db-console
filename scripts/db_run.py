@@ -209,6 +209,72 @@ def _oracle_client_dir(config):
     return ""
 
 
+def _has_non_ascii(text):
+    try:
+        str(text or "").encode("ascii")
+        return False
+    except UnicodeEncodeError:
+        return True
+
+
+def _ascii_client_dir(lib_dir):
+    """给含中文的 Instant Client 目录建一个纯 ASCII 的目录联接（junction）。
+
+    为什么需要：python-oracledb 在 Windows 的 C 层按 ANSI 代码页取路径，
+    lib_dir 里有中文时加载 oci.dll 会直接失败，报 DPI-1047（看起来像「没装 64 位客户端」，
+    其实客户端是好的）。junction 只是目录映射，不动用户的文件。
+    建不出来就原样返回，由 _oracle_init_client 给出可读提示。
+    """
+    if os.name != "nt" or not lib_dir or not _has_non_ascii(lib_dir):
+        return lib_dir
+    import hashlib
+    import subprocess
+    import tempfile
+
+    # 联接本身也不能在中文路径下：按顺序挑一个 ASCII 的父目录
+    bases = [os.environ.get("LOCALAPPDATA"), os.environ.get("PUBLIC"), tempfile.gettempdir()]
+    base = next((b for b in bases if b and not _has_non_ascii(b) and os.path.isdir(b)), "")
+    if not base:
+        return lib_dir
+    tag = hashlib.sha1(str(lib_dir).encode("utf-8", "replace")).hexdigest()[:10]
+    link = os.path.join(base, "dsh-db-console-oci", tag)
+    lib_name = CLIENT_LIB_NAMES[0]
+    try:
+        if not (os.path.isdir(link) and os.path.exists(os.path.join(link, lib_name))):
+            os.makedirs(os.path.dirname(link), exist_ok=True)
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", link, str(lib_dir)],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        if os.path.isdir(link) and os.path.exists(os.path.join(link, lib_name)):
+            return link
+    except Exception:  # noqa: BLE001 - 建不出联接就退回原路径
+        pass
+    return lib_dir
+
+
+def _oracle_init_client(lib_dir):
+    """初始化 thick 模式；DPI-1047 换成能指导下一步的话。"""
+    import oracledb
+
+    target = _ascii_client_dir(lib_dir)
+    try:
+        oracledb.init_oracle_client(lib_dir=target)
+    except Exception as error:  # noqa: BLE001 - 统一转成可读提示
+        if "DPI-1047" not in str(error):
+            raise
+        raise ValueError(
+            "加载不了 Oracle 客户端库（DPI-1047）。当前填的是：" + str(lib_dir) + "。"
+            "逐条检查：① 目录里要有 64 位的 oci.dll —— 要选 Instant Client Basic 包解压后的根目录，"
+            "不是它的上级目录；② 路径尽量用纯英文：含中文时 Windows 上 python-oracledb 会加载失败，"
+            "这条最容易被忽略；③ 缺 Visual C++ 运行库就补装对应版本。"
+            "最省事：装 Instant Client Basic 19.x（64 位），解压到 C:\\oracle\\instantclient_19_25，再在表单里选它。"
+        ) from error
+
+
 def _thin_hint(found=""):
     """DPY-3010 的人话：thin 模式不支持 11.2 及更早，给出去哪填什么。"""
     head = (
@@ -231,7 +297,7 @@ def _oracle_connect(config, password):
     dsn = _oracle_dsn(config)
     lib_dir = _oracle_client_dir(config)
     if lib_dir:
-        oracledb.init_oracle_client(lib_dir=lib_dir)
+        _oracle_init_client(lib_dir)
     try:
         return oracledb.connect(
             user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
@@ -243,7 +309,10 @@ def _oracle_connect(config, password):
         found = "" if lib_dir else _oracle_client_dir({})
         if found:
             try:
-                oracledb.init_oracle_client(lib_dir=found)
+                _oracle_init_client(found)
+            except ValueError:
+                raise
+            try:
                 return oracledb.connect(
                     user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
                 )

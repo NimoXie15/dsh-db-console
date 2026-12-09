@@ -20,6 +20,13 @@ Python 的 stdin/stdout 一律按 UTF-8：宿主 `spawn` 时设 `PYTHONIOENCODIN
 代码页（简中＝GBK）解码，GBK 尾字节可以是 `0x5C`，中文路径会把 JSON 里的 `\\` 吃掉一个，
 执行器就报 `Invalid \escape`。两层都要有——只靠环境变量，用户手工 `python xxx.py` 时仍会踩。
 
+## Oracle thick 模式与中文路径
+
+Instant Client 目录含中文时，python-oracledb 在 Windows 的 C 层按 ANSI 代码页取路径，加载 `oci.dll`
+直接失败并报 **DPI-1047**（字面像「没装 64 位客户端」，实际客户端是好的）。`_oracle_init_client`
+会先给该目录建一个纯 ASCII 的目录联接（`%LOCALAPPDATA%\dsh-db-console-oci\<hash>`，只是映射、
+不动文件），再交给 `init_oracle_client`；联接建不出来才报错并提示换纯英文路径。
+
 ## 面板重挂与草稿
 
 切会话会卸载整个面板，所有组件内 state 都没了。已经落到 localStorage 的有：页签、选中连接、列宽、折叠、分隔条、**连接表单草稿**（键 `dsh-db-console.draft:<连接id|new>`，去抖 400ms，卸载前补写）与**上次打开的表单**（键 `dsh-db-console.editing`，回来时按 connId 重新找到连接再重开）。草稿不含密码字段。
