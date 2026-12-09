@@ -13,6 +13,13 @@
 | `scripts/db_run.py` | 各库种的连接与执行实现（被连接脚本 import） |
 | `scripts/dsh_conn.py` | 连接脚本的共享外壳：宿主协议（stdin/stdout JSON）与独立 CLI |
 
+## 依赖：路径选择器
+
+连接表单的「浏览…」不再自带弹窗，改调 `@nimoxie/dsh-ui-tweaks` 暴露的
+`window.__DSHUIW_PICK__({ mode, accepts, start, title })`（≥0.4.0；宿主路由
+`/api/ui-tweaks/list-dir` 负责列目录）。缺这个插件时表单给出提示，不静默失败。
+本插件不再注册 `/list-dir`；选中文件后的读取仍走自己的 `/read-text`。
+
 ## 两半区与加载
 
 - **host 半区**由 profile 的 `dsh.profile.bundles` 触发，`apply(ctx)` 注册 HTTP 路由、`DbConsole` 工具、`tools/pre-execute` 闸门。
