@@ -411,7 +411,9 @@
         // 应用内路径浏览器
         '.dbc-mask{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.38);display:flex;align-items:center;justify-content:center;}',
         '.dbc-browser{width:560px;max-width:calc(100vw - 32px);max-height:72vh;display:flex;flex-direction:column;gap:8px;padding:12px;',
-        'background:var(--dbc-th-bg);border:1px solid var(--dbc-separator);border-radius:var(--dbc-radius-card);box-shadow:0 18px 48px rgba(0,0,0,.5);}',
+        'background:#1e1e20;border:1px solid var(--dbc-separator);border-radius:var(--dbc-radius-card);box-shadow:0 18px 48px rgba(0,0,0,.5);}',
+        // 对话框必须不透明：--dbc-th-bg 是半透明的，直接拿来当底会透出下面的字
+        '.dbc-root[data-dbc-theme=light] .dbc-browser{background:#fff;color:#1c1c1e;}',
         '.dbc-browser-head{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;}',
         '.dbc-browser-list{flex:1 1 auto;min-height:180px;overflow:auto;border:1px solid var(--dbc-separator);border-radius:var(--dbc-radius-ctrl);padding:4px;display:flex;flex-direction:column;}',
         '.dbc-browser-row{display:flex;align-items:center;gap:6px;width:100%;padding:4px 6px;border:none;background:transparent;color:inherit;border-radius:4px;cursor:pointer;text-align:left;font-size:13px;font-family:inherit;}',
@@ -4757,7 +4759,13 @@
                   })
                   setPathText(res.path ?? '')
                 } else {
-                  setView((prev) => ({ ...prev, loading: false, error: (res && res.error) || '读取目录失败' }))
+                  const raw = (res && res.error) || '读取目录失败'
+                  setView((prev) => ({
+                    ...prev,
+                    loading: false,
+                    // 宿主还是旧版本时接口不存在：提示重启，别让人对着「未知接口」发呆
+                    error: /未知接口/.test(raw) ? '宿主还是旧版本，不认识这个接口：完全退出 DSH 再启动后重试' : raw,
+                  }))
                 }
               })
               .catch((e) => setView((prev) => ({ ...prev, loading: false, error: e instanceof Error ? e.message : String(e) })))
