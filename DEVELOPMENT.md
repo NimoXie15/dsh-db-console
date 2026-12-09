@@ -78,6 +78,7 @@ ctx.slots.inject('sidebar.right.pane.tab.title', () =>
 - host 通过 `spawn(python, [script])` 执行，stdin 送 JSON，stdout 取最后一行 JSON。
 - 解释器探测在 `resolvePython()`：`settings.pythonPath` → 环境变量 → `PATH` → `py` 启动器；候选必须真跑一次，命中后缓存。
 - 缺驱动的错误由 `scriptFailure()` 翻译成「装什么」的人话。
+- **Oracle thick 模式**：`python-oracledb` 的 thin 只支持 12.1 及以上，11.2 及更早只能在连上之前调 `init_oracle_client(lib_dir)`。`db_run.py` 的 `_oracle_connect()` 统一处理：`thick_lib` → `DSH_DB_CONSOLE_ORACLE_CLIENT` → PATH 里带 `oci.dll` / `libclntsh` 的目录；thin 报 `DPY-3010` 时自动切 thick 重连一次，仍失败就抛人话提示。新增 Oracle 连接入口时别绕过它。
 
 ## 开发循环
 

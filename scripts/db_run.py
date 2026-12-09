@@ -17,6 +17,7 @@
       排在字母序后面的视图就查不到 —— SQL 补全的词源因此缺对象。）
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -29,6 +30,8 @@ except Exception:
 
 HERE = Path(__file__).resolve().parent
 ROW_LIMIT = 5000
+# thick 模式要认的客户端库文件名（Windows / Linux / macOS）
+CLIENT_LIB_NAMES = ("oci.dll",) if os.name == "nt" else ("libclntsh.so", "libclntsh.dylib")
 
 WRITE_PREFIXES = (
     "insert",
@@ -190,15 +193,67 @@ def _oracle_dsn(config):
     )
 
 
-def query_oracle(sql, config, password, read_only=True):
+def _oracle_client_dir(config):
+    """thick 模式要的 Instant Client 目录；找不到返回空串。
+
+    顺序：连接里的 thick_lib → DSH_DB_CONSOLE_ORACLE_CLIENT → PATH 里带 oci.dll / libclntsh 的目录。
+    """
+    for raw in (config.get("thick_lib"), os.environ.get("DSH_DB_CONSOLE_ORACLE_CLIENT")):
+        text = str(raw or "").strip()
+        if text:
+            return text
+    for part in str(os.environ.get("PATH") or "").split(os.pathsep):
+        text = part.strip()
+        if text and any(os.path.exists(os.path.join(text, name)) for name in CLIENT_LIB_NAMES):
+            return text
+    return ""
+
+
+def _thin_hint(found=""):
+    """DPY-3010 的人话：thin 模式不支持 11.2 及更早，给出去哪填什么。"""
+    head = (
+        "这个库版本太老：python-oracledb 的 thin 模式只支持 Oracle 12.1 及以上，"
+        "11.2 及更早的库必须用 thick 模式（加载 Oracle Instant Client）。"
+    )
+    if found:
+        return head + "已找到 Instant Client：" + found + "，把它填进连接表单「自定义」页的「Instant Client 路径」后重试。"
+    return (
+        head
+        + "修法：下载 Oracle Instant Client（Basic 包，解压即用），把解压目录填进连接表单「自定义」页的"
+        + "「Instant Client 路径」，或设环境变量 DSH_DB_CONSOLE_ORACLE_CLIENT 指向该目录。"
+    )
+
+
+def _oracle_connect(config, password):
+    """Oracle 连接：按需切 thick 模式；旧库报 DPY-3010 时自动找一次 Instant Client 再重连。"""
     import oracledb
 
     dsn = _oracle_dsn(config)
-    if config.get("thick_lib"):
-        oracledb.init_oracle_client(lib_dir=config["thick_lib"])
-    connection = oracledb.connect(
-        user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
-    )
+    lib_dir = _oracle_client_dir(config)
+    if lib_dir:
+        oracledb.init_oracle_client(lib_dir=lib_dir)
+    try:
+        return oracledb.connect(
+            user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
+        )
+    except oracledb.Error as error:
+        if "DPY-3010" not in str(error):
+            raise
+        # 没配路径，但本机 PATH 里可能有 Instant Client：找到就切 thick 重连一次
+        found = "" if lib_dir else _oracle_client_dir({})
+        if found:
+            try:
+                oracledb.init_oracle_client(lib_dir=found)
+                return oracledb.connect(
+                    user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
+                )
+            except Exception:  # noqa: BLE001 - 重连失败就退回人话提示
+                pass
+        raise ValueError(_thin_hint(lib_dir or found or ""))
+
+
+def query_oracle(sql, config, password, read_only=True):
+    connection = _oracle_connect(config, password)
     try:
         if read_only:
             apply_read_only(connection, "oracle")
@@ -304,14 +359,7 @@ def execute_generic(sql, config, password):
     """通用写入：按库种连接，执行后 COMMIT，返回影响行数。"""
     kind = config.get("kind") or "oracle"
     if kind == "oracle":
-        import oracledb
-
-        dsn = _oracle_dsn(config)
-        if config.get("thick_lib"):
-            oracledb.init_oracle_client(lib_dir=config["thick_lib"])
-        connection = oracledb.connect(
-            user=config.get("user"), password=password, dsn=dsn, tcp_connect_timeout=20
-        )
+        connection = _oracle_connect(config, password)
         try:
             cursor = connection.cursor()
             cursor.execute(sql)

@@ -132,6 +132,12 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 **提示缺少 Python 驱动**
 按提示 `pip install` 到**同一个解释器**。`/dsh-db-console/api/status` 的 `pythonDrivers` / `pythonDriversMissing` 能看出装了哪些。
 
+**连接报 `DPY-3010`（或 `DPY-6005`）**
+库太老：`python-oracledb` 的 thin 模式只支持 Oracle 12.1 及以上，11.2 及更早必须用 thick 模式。
+装 [Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client.html)（Basic 包，解压即用，无需安装程序），
+在连接表单「自定义」页的「Instant Client 路径」填解压目录，再点「测试」即可；也可以设环境变量 `DSH_DB_CONSOLE_ORACLE_CLIENT`
+指向该目录，或把该目录加进 `PATH`。验证方式：该目录里应有 `oci.dll`（Windows）/ `libclntsh.so`（Linux）。
+
 **改了代码不生效**
 `client/`：Web 端硬刷新；桌面端完全重启客户端。`lib/`、`scripts/`：完全退出 DSH 再启动。
 

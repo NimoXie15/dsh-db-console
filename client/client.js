@@ -5102,6 +5102,13 @@
                         onChange: (e) => patch({ thickLib: e.target.value }),
                       })
                     : null,
+                  has('thickLib')
+                    ? h(
+                        'div',
+                        { className: 'dbc-muted' },
+                        'Oracle 11.2 及更早不支持 thin 模式：装 Instant Client（Basic 包，解压即用），把解压目录填这里',
+                      )
+                    : null,
                 )
               : null,
             testMsg
