@@ -4739,13 +4739,18 @@
          * 比 <input type=file> 靠谱：没有「上传」语义，也不会拿不到完整路径。
          */
         const PathBrowser = (props) => {
-          const { workspace, mode, start, title, onPick, onClose } = props
+          const { workspace, mode, start, title, accepts, onPick, onClose } = props
           const [pathText, setPathText] = useState(start ?? '')
           const [view, setView] = useState({ loading: true, error: '', path: start ?? '', parent: '', dirs: [], files: [] })
           const load = (target) => {
             setView((prev) => ({ ...prev, loading: true, error: '' }))
+            const exts = accepts && accepts.length > 0 ? '&ext=' + encodeURIComponent(accepts.join(',')) : ''
             const query =
-              '/list-dir?path=' + encodeURIComponent(target ?? '') + '&files=' + (mode === 'file' ? '1' : '0')
+              '/list-dir?path=' +
+              encodeURIComponent(target ?? '') +
+              '&files=' +
+              (mode === 'file' ? '1' : '0') +
+              exts
             callApi(query, undefined, workspace)
               .then((res) => {
                 if (res && res.ok) {
@@ -4775,6 +4780,13 @@
             // 只在打开时定位到起始目录
             // eslint-disable-next-line react-hooks/exhaustive-deps
           }, [])
+          // 只列允许的扩展名（宿主已过滤一遍，这里再兜底一次）
+          const files = view.files.filter(
+            (item) =>
+              !accepts ||
+              accepts.length === 0 ||
+              accepts.some((ext) => item.name.toLowerCase().endsWith(String(ext).toLowerCase())),
+          )
           const row = (item, isFile) =>
             h(
               'button',
@@ -4804,7 +4816,7 @@
               h(
                 'div',
                 { className: 'dbc-browser-head' },
-                h('span', { style: { flex: '1 1 auto' } }, title),
+                h('span', { style: { flex: '1 1 auto' } }, title + (accepts && accepts.length > 0 ? '（仅 ' + accepts.join(' / ') + '）' : '')),
                 h('button', { className: 'dbc-settings-x', title: '关闭', onClick: onClose }, '✕'),
               ),
               h(
@@ -4828,9 +4840,15 @@
                   ? h('div', { className: 'dbc-browser-empty' }, '读取中…')
                   : view.error
                     ? h('div', { className: 'dbc-browser-empty' }, view.error)
-                    : view.dirs.length + view.files.length === 0
-                      ? h('div', { className: 'dbc-browser-empty' }, '空目录')
-                      : [view.dirs.map((d) => row(d, false)), view.files.map((f) => row(f, true))],
+                    : view.dirs.length + files.length === 0
+                      ? h(
+                          'div',
+                          { className: 'dbc-browser-empty' },
+                          view.files.length > 0
+                            ? '这个目录下没有匹配的文件（只显示 ' + (accepts || []).join(' / ') + '）'
+                            : '空目录',
+                        )
+                      : [view.dirs.map((d) => row(d, false)), files.map((f) => row(f, true))],
               ),
               h(
                 'div',
@@ -4999,6 +5017,7 @@
                 onBrowse: () =>
                   setBrowser({
                     mode: 'file',
+                    accepts: ['.ora', '.txt'],
                     start: tnsPath,
                     title: '选择 tnsnames.ora',
                     onPick: (full) => {
@@ -5369,6 +5388,7 @@
               ? h(PathBrowser, {
                   workspace,
                   mode: browser.mode,
+                  accepts: browser.accepts,
                   start: browser.start,
                   title: browser.title,
                   onPick: (next) => browser.onPick(next),
