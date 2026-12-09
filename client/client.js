@@ -408,6 +408,17 @@
         '.dbc-pathfield{display:flex;gap:6px;align-items:center;min-width:0;}',
         '.dbc-pathfield .dbc-input{flex:1 1 auto;min-width:0;}',
         '.dbc-pathfield .dbc-pathfield-pick{flex:none;}',
+        // 应用内路径浏览器
+        '.dbc-mask{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.38);display:flex;align-items:center;justify-content:center;}',
+        '.dbc-browser{width:560px;max-width:calc(100vw - 32px);max-height:72vh;display:flex;flex-direction:column;gap:8px;padding:12px;',
+        'background:var(--dbc-th-bg);border:1px solid var(--dbc-separator);border-radius:var(--dbc-radius-card);box-shadow:0 18px 48px rgba(0,0,0,.5);}',
+        '.dbc-browser-head{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;}',
+        '.dbc-browser-list{flex:1 1 auto;min-height:180px;overflow:auto;border:1px solid var(--dbc-separator);border-radius:var(--dbc-radius-ctrl);padding:4px;display:flex;flex-direction:column;}',
+        '.dbc-browser-row{display:flex;align-items:center;gap:6px;width:100%;padding:4px 6px;border:none;background:transparent;color:inherit;border-radius:4px;cursor:pointer;text-align:left;font-size:13px;font-family:inherit;}',
+        '.dbc-browser-row:hover{background:var(--dbc-surface-strong);}',
+        '.dbc-browser-glyph{flex:none;}',
+        '.dbc-browser-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+        '.dbc-browser-empty{font-size:12px;color:var(--dbc-text-secondary);padding:8px;}',
         '.dbc-advtitle{font-size:11px;color:var(--dbc-text-secondary);}',
         '.dbc-adv textarea{font-family:var(--dbc-mono);font-size:12px;line-height:1.4;min-height:52px;resize:vertical;}',
         // 徽标
@@ -4693,11 +4704,11 @@
         }
 
         /**
-         * 路径输入：文本框 + 浏览…（可手填、可清空、可挑选），所有路径类字段共用一套操作逻辑。
-         * mode='dir' 用 webkitdirectory 选目录；浏览器拿不到绝对路径时由调用方决定怎么提示。
+         * 路径输入：文本框 + 浏览… + 清空。浏览打开应用内目录浏览器（宿主列目录），
+         * 不弹系统上传框、也不依赖浏览器提供绝对路径；三处路径字段共用这一套。
          */
         const PathField = (props) => {
-          const { value, onChange, mode, placeholder, ariaLabel, onPicked, action } = props
+          const { value, onChange, placeholder, ariaLabel, onBrowse, action } = props
           return h(
             'div',
             { className: 'dbc-pathfield' },
@@ -4710,22 +4721,7 @@
               onChange: (e) => onChange(e.target.value),
             }),
             action ?? null,
-            h(
-              'label',
-              { className: 'dbc-btn sm dbc-pathfield-pick' },
-              '浏览…',
-              h('input', {
-                type: 'file',
-                style: { display: 'none' },
-                ...(mode === 'dir' ? { webkitdirectory: '' } : { accept: '.ora,.txt,text/plain' }),
-                'aria-label': (ariaLabel ?? '路径') + '：浏览',
-                onChange: (e) => {
-                  const first = e.target.files && e.target.files[0]
-                  e.target.value = ''
-                  if (first) onPicked?.(first)
-                },
-              }),
-            ),
+            h('button', { className: 'dbc-btn sm dbc-pathfield-pick', onClick: onBrowse }, '浏览…'),
             value
               ? h(
                   'button',
@@ -4733,6 +4729,118 @@
                   '✕',
                 )
               : null,
+          )
+        }
+
+        /**
+         * 应用内路径浏览器：宿主列目录，点目录进入、点文件选中；给出绝对路径。
+         * 比 <input type=file> 靠谱：没有「上传」语义，也不会拿不到完整路径。
+         */
+        const PathBrowser = (props) => {
+          const { workspace, mode, start, title, onPick, onClose } = props
+          const [pathText, setPathText] = useState(start ?? '')
+          const [view, setView] = useState({ loading: true, error: '', path: start ?? '', parent: '', dirs: [], files: [] })
+          const load = (target) => {
+            setView((prev) => ({ ...prev, loading: true, error: '' }))
+            const query =
+              '/list-dir?path=' + encodeURIComponent(target ?? '') + '&files=' + (mode === 'file' ? '1' : '0')
+            callApi(query, undefined, workspace)
+              .then((res) => {
+                if (res && res.ok) {
+                  setView({
+                    loading: false,
+                    error: '',
+                    path: res.path ?? '',
+                    parent: res.parent ?? '',
+                    dirs: res.dirs ?? [],
+                    files: res.files ?? [],
+                  })
+                  setPathText(res.path ?? '')
+                } else {
+                  setView((prev) => ({ ...prev, loading: false, error: (res && res.error) || '读取目录失败' }))
+                }
+              })
+              .catch((e) => setView((prev) => ({ ...prev, loading: false, error: e instanceof Error ? e.message : String(e) })))
+          }
+          useEffect(() => {
+            load(start ?? '')
+            // 只在打开时定位到起始目录
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+          }, [])
+          const row = (item, isFile) =>
+            h(
+              'button',
+              {
+                key: item.path,
+                className: 'dbc-browser-row' + (isFile ? ' file' : ''),
+                title: item.path,
+                onClick: () => {
+                  if (isFile) {
+                    onPick(item.path)
+                    onClose()
+                  } else {
+                    load(item.path)
+                  }
+                },
+              },
+              h('span', { className: 'dbc-browser-glyph' }, isFile ? '📄' : '📁'),
+              h('span', { className: 'dbc-browser-name' }, item.name),
+              isFile ? null : h('span', { className: 'dbc-muted' }, '›'),
+            )
+          return h(
+            'div',
+            { className: 'dbc-mask', onClick: (e) => { if (e.target === e.currentTarget) onClose() } },
+            h(
+              'div',
+              { className: 'dbc-browser' },
+              h(
+                'div',
+                { className: 'dbc-browser-head' },
+                h('span', { style: { flex: '1 1 auto' } }, title),
+                h('button', { className: 'dbc-settings-x', title: '关闭', onClick: onClose }, '✕'),
+              ),
+              h(
+                'div',
+                { className: 'dbc-row', style: { flexWrap: 'nowrap' } },
+                h('button', { className: 'dbc-btn sm', disabled: view.path === '', onClick: () => load(view.parent) }, '↑ 上级'),
+                h('input', {
+                  className: 'dbc-input dbc-mono',
+                  value: pathText,
+                  spellCheck: false,
+                  'aria-label': '路径',
+                  onChange: (e) => setPathText(e.target.value),
+                  onKeyDown: (e) => { if (e.key === 'Enter') load(pathText) },
+                }),
+                h('button', { className: 'dbc-btn sm', onClick: () => load(pathText) }, '转到'),
+              ),
+              h(
+                'div',
+                { className: 'dbc-browser-list' },
+                view.loading
+                  ? h('div', { className: 'dbc-browser-empty' }, '读取中…')
+                  : view.error
+                    ? h('div', { className: 'dbc-browser-empty' }, view.error)
+                    : view.dirs.length + view.files.length === 0
+                      ? h('div', { className: 'dbc-browser-empty' }, '空目录')
+                      : [view.dirs.map((d) => row(d, false)), view.files.map((f) => row(f, true))],
+              ),
+              h(
+                'div',
+                { className: 'dbc-row', style: { justifyContent: 'flex-end' } },
+                h('button', { className: 'dbc-btn sm', onClick: onClose }, '取消'),
+                mode === 'dir'
+                  ? h(
+                      'button',
+                      {
+                        className: 'dbc-btn sm primary',
+                        disabled: view.path === '',
+                        onClick: () => { onPick(view.path); onClose() },
+                      },
+                      '选择这个目录',
+                    )
+                  : null,
+              ),
+            ),
           )
         }
 
@@ -4785,7 +4893,8 @@
           const [tnsPath, setTnsPath] = useState('')
           /** 宿主扫出来的 Instant Client 目录，给下拉直接选 */
           const [clientDirs, setClientDirs] = useState([])
-          const [clientMsg, setClientMsg] = useState('')
+          /** 应用内路径浏览器：{ mode, start, title, onPick } | null */
+          const [browser, setBrowser] = useState(null)
           // 表单自己的报错：挂在卡片里，不冒到面板顶端。
           // （用面板的 setError 会触发父级重渲染，而表单组件是父级里定义的 → 会整体重挂、输入被清空）
           const [formError, setFormError] = useState('')
@@ -4844,22 +4953,9 @@
             setTnsList(list)
             setTnsMsg(label + '：' + (list.length > 0 ? '读到 ' + list.length + ' 个别名，选一个' : '没有解析到别名'))
           }
-          /** 浏览选中文件后：优先用绝对路径（Electron 的 File.path），浏览器只给文件名。 */
-          const pickTnsFile = async (file) => {
-            const abs = typeof file.path === 'string' && file.path !== '' ? file.path : file.name
-            setTnsPath(abs)
-            setTnsMsg('')
-            setTnsList([])
-            setTnsAlias('')
-            try {
-              applyTnsText(await file.text(), file.name)
-            } catch (e) {
-              setTnsMsg(e instanceof Error ? e.message : String(e))
-            }
-          }
-          /** 手填路径后由宿主读文件（浏览器读不到任意本地路径）。 */
-          const readTnsPath = async () => {
-            const target = tnsPath.trim()
+          /** 读取指定路径的 tnsnames.ora（手填路径或浏览选完都走这里，由宿主读文件）。 */
+          const readTnsPath = async (targetArg) => {
+            const target = String(targetArg ?? tnsPath).trim()
             if (target === '') return
             setTnsMsg('读取中…')
             try {
@@ -4890,14 +4986,22 @@
               PathField({
                 value: tnsPath,
                 onChange: setTnsPath,
-                mode: 'file',
                 placeholder,
                 ariaLabel: 'tnsnames.ora 路径',
-                onPicked: pickTnsFile,
+                onBrowse: () =>
+                  setBrowser({
+                    mode: 'file',
+                    start: tnsPath,
+                    title: '选择 tnsnames.ora',
+                    onPick: (full) => {
+                      setTnsPath(full)
+                      readTnsPath(full)
+                    },
+                  }),
                 action:
                   tnsPath.trim() === ''
                     ? null
-                    : h('button', { className: 'dbc-btn sm', style: { flex: 'none' }, onClick: readTnsPath }, '读取'),
+                    : h('button', { className: 'dbc-btn sm', style: { flex: 'none' }, onClick: () => readTnsPath() }, '读取'),
               }),
               tnsList.length > 0
                 ? h(
@@ -4928,22 +5032,15 @@
               PathField({
                 value: form.thickLib,
                 onChange: (next) => patch({ thickLib: next }),
-                mode: 'dir',
                 placeholder: 'Instant Client 目录（thick 模式）',
                 ariaLabel: 'Instant Client 路径',
-                onPicked: (file) => {
-                  // webkitdirectory 给出的是目录里的文件：用相对路径的层数把「所选根目录」还原出来
-                  const full = typeof file.path === 'string' ? file.path : ''
-                  const depth = String(file.webkitRelativePath || '').split('/').filter(Boolean).length
-                  if (full === '' || depth === 0) {
-                    setClientMsg('浏览器拿不到完整目录路径，请把绝对路径粘进来')
-                    return
-                  }
-                  const sep = full.includes('\\') ? '\\' : '/'
-                  const parts = full.split(/[\\/]/)
-                  patch({ thickLib: parts.slice(0, Math.max(1, parts.length - (depth - 1))).join(sep) })
-                  setClientMsg('')
-                },
+                onBrowse: () =>
+                  setBrowser({
+                    mode: 'dir',
+                    start: form.thickLib,
+                    title: '选择 Instant Client 目录',
+                    onPick: (next) => patch({ thickLib: next }),
+                  }),
               }),
               clientDirs.length > 0
                 ? h(
@@ -4955,16 +5052,12 @@
                       onChange: (e) => {
                         if (e.target.value !== '') {
                           patch({ thickLib: e.target.value })
-                          setClientMsg('')
                         }
                       },
                     },
                     h('option', { value: '' }, '已检测到 ' + clientDirs.length + ' 个目录，点这里自动填入'),
                     clientDirs.map((dir) => h('option', { key: dir, value: dir }, dir)),
                   )
-                : null,
-              clientMsg
-                ? h('div', { className: 'dbc-notice error' }, h('span', { className: 'dbc-notice-text' }, clientMsg))
                 : null,
               h(
                 'div',
@@ -5264,6 +5357,16 @@
               h('button', { className: 'dbc-btn primary', onClick: save, disabled: saveBusy }, saveBusy ? '保存中…' : '保存'),
               h('button', { className: 'dbc-btn', onClick: props.onCancel }, '取消'),
             ),
+            browser
+              ? h(PathBrowser, {
+                  workspace,
+                  mode: browser.mode,
+                  start: browser.start,
+                  title: browser.title,
+                  onPick: (next) => browser.onPick(next),
+                  onClose: () => setBrowser(null),
+                })
+              : null,
           )
         }
 
