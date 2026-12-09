@@ -2712,27 +2712,29 @@
        * DSH 的主题不一定等于系统主题（设置里可以单独切），所以先读侧边栏容器的真实背景色：
        * 拿到不透明背景就按亮度判，拿不到（透明/渐变）再退回 prefers-color-scheme。
        */
-      function useHostTheme() {
-        const read = () => {
-          try {
-            const probe = document.querySelector('[data-sidebar-right-session]') ?? document.body
-            const bg = getComputedStyle(probe).backgroundColor
-            const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?\)/.exec(bg)
-            if (m) {
-              const alpha = m[4] === undefined ? 1 : Number(m[4])
-              if (alpha > 0.35) {
-                const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255
-                return lum < 0.5 ? 'dark' : 'light'
-              }
+      /** 宿主当前深/浅主题：按侧边栏真实背景亮度判，拿不到再退回系统偏好。 */
+      function readHostTheme() {
+        try {
+          const probe = document.querySelector('[data-sidebar-right-session]') ?? document.body
+          const bg = getComputedStyle(probe).backgroundColor
+          const m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?\)/.exec(bg)
+          if (m) {
+            const alpha = m[4] === undefined ? 1 : Number(m[4])
+            if (alpha > 0.35) {
+              const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255
+              return lum < 0.5 ? 'dark' : 'light'
             }
-            return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-          } catch {
-            return 'dark'
           }
+          return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        } catch {
+          return 'dark'
         }
-        const [mode, setMode] = useState(read)
+      }
+
+      function useHostTheme() {
+        const [mode, setMode] = useState(readHostTheme)
         useEffect(() => {
-          const sync = () => setMode(read())
+          const sync = () => setMode(readHostTheme())
           const observer = new MutationObserver(sync)
           observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] })
           if (document.body) observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] })
@@ -2853,19 +2855,20 @@
         })
         const [editing, setEditing] = useState(null)
         /** 切会话会卸载整个面板：上次打开的表单要重开（连接存在才重开，否则退回列表） */
-        const pendingEditing = useRef(
-          (() => {
-            try {
-              const raw = window.localStorage.getItem(SKEY('editing'))
-              if (!raw) return null
-              const data = JSON.parse(raw)
-              if (!data || typeof data !== 'object') return null
-              return { connId: typeof data.connId === 'string' && data.connId !== '' ? data.connId : null, groupId: data.groupId ?? '' }
-            } catch {
-              return null
-            }
-          })(),
-        )
+        const pendingEditing = useRef()
+        if (pendingEditing.current === undefined) {
+          // 只在首帧读一次；useRef 的初值表达式每帧都会执行，别把 localStorage 读取留在那里
+          try {
+            const raw = window.localStorage.getItem(SKEY('editing'))
+            const data = raw ? JSON.parse(raw) : null
+            pendingEditing.current =
+              data && typeof data === 'object'
+                ? { connId: typeof data.connId === 'string' && data.connId !== '' ? data.connId : null, groupId: data.groupId ?? '' }
+                : null
+          } catch {
+            pendingEditing.current = null
+          }
+        }
         useEffect(() => {
           try {
             if (!editing) window.localStorage.removeItem(SKEY('editing'))
@@ -4732,8 +4735,8 @@
         }
 
         /**
-         * 路径输入：文本框 + 浏览… + 清空。浏览打开应用内目录浏览器（宿主列目录），
-         * 不弹系统上传框、也不依赖浏览器提供绝对路径；三处路径字段共用这一套。
+         * 路径输入：文本框 + 浏览… + 清空。三处路径字段共用这一套；
+         * 「浏览…」具体走什么由调用方给的回调决定（有 dsh-ui-tweaks 用应用内选择器，否则文件回落原生文件框）。
          */
         const PathField = (props) => {
           const { value, onChange, placeholder, ariaLabel, onBrowse, action } = props
@@ -4753,7 +4756,7 @@
             value
               ? h(
                   'button',
-                  { className: 'dbc-iconbtn dbc-pathfield-x', title: '清空', 'aria-label': '清空', onClick: () => onChange('') },
+                  { className: 'dbc-iconbtn', title: '清空', 'aria-label': '清空', onClick: () => onChange('') },
                   '✕',
                 )
               : null,
@@ -4804,8 +4807,9 @@
           }
           /** 清掉草稿后别再把它写回来（保存 / 取消会触发卸载，卸载时还有一次补写） */
           const draftOff = useRef(false)
-          const clearDraft = () => {
-            draftOff.current = true
+          const clearDraft = (stopSaving) => {
+            // 手动清空（stopSaving=false）后继续编辑仍要能存；保存/取消才彻底停写
+            draftOff.current = stopSaving !== false
             try {
               window.localStorage.removeItem(draftKey)
             } catch {
@@ -4975,6 +4979,8 @@
             if (!file) return
             try {
               applyTnsText(await file.text(), file.name)
+              // 内容是浏览器读的，输入框里的旧路径不再代表来源，清掉免得误导
+              setTnsPath('')
             } catch (err) {
               setTnsMsg('读取失败：' + (err instanceof Error ? err.message : String(err)))
             }
@@ -5171,7 +5177,7 @@
                   h('span', { className: 'dbc-notice-text' }, '已恢复上次没保存的草稿（密码不存）'),
                   h(
                     'button',
-                    { className: 'dbc-notice-x', title: '清空草稿', onClick: () => { clearDraft(); setDraftHint(false) } },
+                    { className: 'dbc-notice-x', title: '清空草稿', onClick: () => { clearDraft(false); setDraftHint(false) } },
                     '✕',
                   ),
                 )
@@ -7369,7 +7375,7 @@
           const message = String((this.state.err && this.state.err.message) || this.state.err)
           return h(
             'div',
-            { className: 'dbc-root', 'data-dbc-theme': 'dark' },
+            { className: 'dbc-root', 'data-dbc-theme': readHostTheme() },
             h('div', { className: 'dbc-notice error' }, '数据库面板渲染失败：' + message),
             h('div', { className: 'dbc-muted' }, '刷新页面重试；持续出现就把这句话发给作者（完整堆栈在控制台）。'),
           )

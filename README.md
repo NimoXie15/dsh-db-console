@@ -121,7 +121,7 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 | `$DSH_HOME/db-console/settings.json` | `pythonPath`、`scriptsDir` |
 | `$DSH_HOME/db-console/scripts/` | `db_run.py` + `dsh_conn.py` 运行副本 |
 | `$DSH_HOME/db-console/audit.jsonl` | 每次 test / query / execute / 增删改连接与分组 |
-| 浏览器 localStorage `dsh-db-console.*` | 界面记忆：页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 |
+| 浏览器 localStorage `dsh-db-console.*` | 界面记忆：页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 / 表单草稿与上次打开的表单（24 小时后草稿失效） |
 
 ## 常见问题
 
