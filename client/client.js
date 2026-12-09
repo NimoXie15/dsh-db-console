@@ -2852,6 +2852,45 @@
           }
         })
         const [editing, setEditing] = useState(null)
+        /** 切会话会卸载整个面板：上次打开的表单要重开（连接存在才重开，否则退回列表） */
+        const pendingEditing = useRef(
+          (() => {
+            try {
+              const raw = window.localStorage.getItem(SKEY('editing'))
+              if (!raw) return null
+              const data = JSON.parse(raw)
+              if (!data || typeof data !== 'object') return null
+              return { connId: typeof data.connId === 'string' && data.connId !== '' ? data.connId : null, groupId: data.groupId ?? '' }
+            } catch {
+              return null
+            }
+          })(),
+        )
+        useEffect(() => {
+          try {
+            if (!editing) window.localStorage.removeItem(SKEY('editing'))
+            else
+              window.localStorage.setItem(
+                SKEY('editing'),
+                JSON.stringify({ connId: editing.conn?.id ?? null, groupId: editing.groupId ?? '' }),
+              )
+          } catch {
+            // localStorage 不可用就算了
+          }
+        }, [editing])
+        useEffect(() => {
+          const want = pendingEditing.current
+          if (!want) return
+          if (want.connId) {
+            if (connections.length === 0) return
+            const conn = connections.find((c) => c.id === want.connId)
+            pendingEditing.current = null
+            if (conn) setEditing({ conn, groupId: '' })
+          } else {
+            pendingEditing.current = null
+            setEditing({ conn: null, groupId: want.groupId ?? '' })
+          }
+        }, [connections])
         const [saveBusy, setSaveBusy] = useState(false)
         const [drag, setDrag] = useState(null)
         /** 拖动落点：rowRef 画线的行（'g:<id>' / 'c:<id>' / 'conn'）、pos 上或下、groupId 归属、before 插到谁前面。 */
@@ -4724,17 +4763,54 @@
         const ConnFormView = (props) => {
           // 库种决定要填哪些字段（后端同一份表，见 KIND_SPECS）
           const kinds = status?.kinds ?? []
+          const isEdit = props.initial !== null && props.initial !== undefined
+          /** 草稿键：新建一条、编辑按连接 id 各一份；走 SKEY，受「界面记忆」开关控制 */
+          const draftKey = SKEY('draft:' + (isEdit ? props.initial.id : 'new'))
+          /** 切会话会卸载整个面板 → 填到一半的表单也得能捡回来。密码不进草稿（它只存 secrets.json）。 */
+          const readDraft = () => {
+            try {
+              const raw = window.localStorage.getItem(draftKey)
+              if (!raw) return null
+              const data = JSON.parse(raw)
+              if (!data || typeof data !== 'object' || typeof data.at !== 'number') return null
+              if (Date.now() - data.at > 24 * 60 * 60 * 1000) return null
+              return data
+            } catch {
+              return null
+            }
+          }
+          const [draft] = useState(readDraft)
+          const [draftHint, setDraftHint] = useState(Boolean(draft))
           const [form, setForm] = useState(() => {
             const base = formOf(props.initial)
-            if (props.initial) return base
-            // 新建：端口直接带上当前库种的默认值，不用手填
-            const first = kinds.find((k) => k.id === base.driver) ?? kinds[0] ?? { defaultPort: 1521 }
-            return first?.defaultPort ? { ...base, port: String(first.defaultPort) } : base
+            let seed = base
+            if (!props.initial) {
+              // 新建：端口直接带上当前库种的默认值，不用手填
+              const first = kinds.find((k) => k.id === base.driver) ?? kinds[0] ?? { defaultPort: 1521 }
+              seed = first?.defaultPort ? { ...base, port: String(first.defaultPort) } : base
+            }
+            if (!draft || !draft.form || typeof draft.form !== 'object') return seed
+            // 只回填表单本来就有的字段；密码不回填
+            const merged = { ...seed }
+            for (const key of Object.keys(seed)) {
+              const saved = draft.form[key]
+              if (key !== 'password' && (typeof saved === 'string' || typeof saved === 'number')) merged[key] = saved
+            }
+            return merged
           })
-          const isEdit = props.initial !== null && props.initial !== undefined
           const patch = (part) => {
             setFormError('')
             setForm((prev) => ({ ...prev, ...part }))
+          }
+          /** 清掉草稿后别再把它写回来（保存 / 取消会触发卸载，卸载时还有一次补写） */
+          const draftOff = useRef(false)
+          const clearDraft = () => {
+            draftOff.current = true
+            try {
+              window.localStorage.removeItem(draftKey)
+            } catch {
+              // localStorage 不可用就算了
+            }
           }
           /** 表单一行：左边标签（必填带红星），右边控件。 */
           const field = (label, control, required) =>
@@ -4764,12 +4840,32 @@
           // TNS：路径选择器挑 tnsnames.ora（dsh-ui-tweaks），内容由宿主读完就解析，
           // 选中别名后把整段 DESCRIPTION 填进 DSN（不落盘、不走宿主）
           const [tnsList, setTnsList] = useState([])
-          const [tnsAlias, setTnsAlias] = useState('')
+          const [tnsAlias, setTnsAlias] = useState(() => (draft && typeof draft.tnsAlias === 'string' ? draft.tnsAlias : ''))
           const [tnsMsg, setTnsMsg] = useState('')
           /** tnsnames.ora 的路径（浏览选中时尽量取绝对路径，手填也认） */
-          const [tnsPath, setTnsPath] = useState('')
+          const [tnsPath, setTnsPath] = useState(() => (draft && typeof draft.tnsPath === 'string' ? draft.tnsPath : ''))
           /** 宿主扫出来的 Instant Client 目录，给下拉直接选 */
           const [clientDirs, setClientDirs] = useState([])
+          /** 边填边存（去抖 400ms）；卸载时再补写一次——切会话/关面板，最后几个字也不丢 */
+          const draftTimer = useRef(null)
+          useEffect(() => {
+            const flush = () => {
+              if (draftOff.current) return
+              try {
+                const safe = { ...form }
+                delete safe.password
+                window.localStorage.setItem(draftKey, JSON.stringify({ form: safe, formTab, tnsPath, tnsAlias, at: Date.now() }))
+              } catch {
+                // localStorage 不可用就算了
+              }
+            }
+            if (draftTimer.current) clearTimeout(draftTimer.current)
+            draftTimer.current = setTimeout(flush, 400)
+            return () => {
+              if (draftTimer.current) clearTimeout(draftTimer.current)
+              flush()
+            }
+          }, [form, formTab, tnsPath, tnsAlias, draftKey])
           // 表单自己的报错：挂在卡片里，不冒到面板顶端。
           // （用面板的 setError 会触发父级重渲染，而表单组件是父级里定义的 → 会整体重挂、输入被清空）
           const [formError, setFormError] = useState('')
@@ -4820,7 +4916,9 @@
             }
           }
           /** Oracle 这类支持 DSN 的库种：基本 / TNS / 自定义 三页（仿 DBeaver） */
-          const [formTab, setFormTab] = useState('basic')
+          const [formTab, setFormTab] = useState(() =>
+            draft && (draft.formTab === 'tns' || draft.formTab === 'custom') ? draft.formTab : 'basic',
+          )
           const [kindOpen, setKindOpen] = useState(false)
           /** 解析一段 tnsnames.ora 文本，给出别名列表。 */
           const applyTnsText = (text, label) => {
@@ -5023,6 +5121,7 @@
               const savedId = res.connection?.id ?? form.id
               // 权限单独存（modes.json），保存连接后再同步一次
               if (savedId && form.mode) await callApi('/mode', { id: savedId, mode: form.mode }, workspace)
+              clearDraft()
               setNotice('已保存连接 ' + savedId + '（密码写 secrets.json，不入脚本）')
               setEditing(null)
               await refresh()
@@ -5036,6 +5135,18 @@
             'div',
             { className: 'dbc-card', 'data-conn-tab': has('dsn') ? formTab : 'basic' },
             h('strong', null, isEdit ? '编辑连接 · ' + props.initial.id : '新建连接'),
+            draftHint
+              ? h(
+                  'div',
+                  { className: 'dbc-notice' },
+                  h('span', { className: 'dbc-notice-text' }, '已恢复上次没保存的草稿（密码不存）'),
+                  h(
+                    'button',
+                    { className: 'dbc-notice-x', title: '清空草稿', onClick: () => { clearDraft(); setDraftHint(false) } },
+                    '✕',
+                  ),
+                )
+              : null,
             formError
               ? h(
                   'div',
@@ -5246,7 +5357,7 @@
                 testBusy ? '测试中…' : '测试连接',
               ),
               h('button', { className: 'dbc-btn primary', onClick: save, disabled: saveBusy }, saveBusy ? '保存中…' : '保存'),
-              h('button', { className: 'dbc-btn', onClick: props.onCancel }, '取消'),
+              h('button', { className: 'dbc-btn', onClick: () => { clearDraft(); props.onCancel() } }, '取消'),
             ),
           )
         }

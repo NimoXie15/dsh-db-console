@@ -13,6 +13,10 @@
 | `scripts/db_run.py` | 各库种的连接与执行实现（被连接脚本 import） |
 | `scripts/dsh_conn.py` | 连接脚本的共享外壳：宿主协议（stdin/stdout JSON）与独立 CLI |
 
+## 面板重挂与草稿
+
+切会话会卸载整个面板，所有组件内 state 都没了。已经落到 localStorage 的有：页签、选中连接、列宽、折叠、分隔条、**连接表单草稿**（键 `dsh-db-console.draft:<连接id|new>`，去抖 400ms，卸载前补写）与**上次打开的表单**（键 `dsh-db-console.editing`，回来时按 connId 重新找到连接再重开）。草稿不含密码字段。
+
 ## 依赖：路径选择器
 
 连接表单的「浏览…」不再自带弹窗，改调 `@nimoxie/dsh-ui-tweaks` 暴露的
