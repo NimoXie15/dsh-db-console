@@ -31,7 +31,8 @@
 - 编辑器与结果区高度可拖；配色跟随 DSH 深/浅主题
 
 ### 界面设置
-- SQL 页工具栏最左的齿轮打开设置浮层：缩写替换、语法高亮配色（Esc 关闭）
+- SQL 页工具栏最左的齿轮打开设置浮层：缩写替换、语法高亮配色、常驻连接开关（Esc 关闭）
+- 「常驻连接」开启后，5 分钟内同一连接 ≥5 次只读查询会复用同一个 Python 进程（10 分钟空闲退出、最多 3 个）；每条连接可单独设 always / never / auto
 - 「插件」页 → 已安装插件 → 数据库控制台 → 配置区里改**界面记忆**：持久化、按会话隔离
 - 界面状态（页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 / 填到一半的表单草稿）存在浏览器 localStorage，键前缀 `dsh-db-console.`
 - 切走会话再回来，面板会重开上次那张表单并恢复草稿（密码不进草稿，仍只存 `secrets.json`）
@@ -151,7 +152,8 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 | `$DSH_HOME/db-console/tree.json` | 分组树与排序 |
 | `$DSH_HOME/db-console/secrets.json` | 密码（键为 `db-console/<连接id>`） |
 | `$DSH_HOME/db-console/modes.json` | 每条连接的 `ro/confirm/rw` 覆盖层 |
-| `$DSH_HOME/db-console/settings.json` | `pythonPath`、`scriptsDir`、`writePolicy`、`lockTimeoutSeconds` |
+| `$DSH_HOME/db-console/settings.json` | `pythonPath`、`scriptsDir`、`writePolicy`、`lockTimeoutSeconds`、`keepAliveEnabled` |
+| `$DSH_HOME/db-console/keepalive.json` | 每条连接的常驻覆盖：`always` / `never` / `auto` |
 | `$DSH_HOME/db-console/scripts/` | `db_run.py` + `dsh_conn.py` 运行副本 |
 | `$DSH_HOME/db-console/audit-YYYY-MM-DD.jsonl` | 每次 test / query / execute / 事务执行 / 连接与分组变更；按天切分、保留 90 天。旧版单文件 `audit.jsonl` 仍可读 |
 | 浏览器 localStorage `dsh-db-console.*` | 界面记忆：页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 / 表单草稿与上次打开的表单（24 小时后草稿失效） |
