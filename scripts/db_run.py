@@ -123,9 +123,71 @@ def _count_statements(sql):
     return count
 
 
-def assert_query_only(sql):
-    """查询通道的入口检查：多语句 / 可执行注释 / 带副作用的读，一律拒绝。"""
+def _ast_verdict(sql, kind):
+    """用 sqlglot 做 AST 判定：'read' / 'write' / None（未安装）。
+
+    解析失败返回 'write'（保守：宁可误判成写）；未安装返回 None，调用方退回正则。
+    """
+    # FOR UPDATE/SHARE 在 AST 里仍是 Select，但它会加锁，单独判掉
+    if re.search(r"\bFOR\s+(?:UPDATE|SHARE|NO\s+KEY\s+UPDATE|KEY\s+SHARE)\b", sql or "", re.IGNORECASE):
+        return "write"
+    try:
+        import sqlglot
+    except Exception:  # noqa: BLE001 - 没装就降级
+        return None
+    dialect = {
+        "oracle": "oracle",
+        "dm": "oracle",
+        "dameng": "oracle",
+        "postgres": "postgres",
+        "postgresql": "postgres",
+        "mysql": "mysql",
+        "mariadb": "mysql",
+    }.get(str(kind or "").lower())
+    try:
+        expressions = sqlglot.parse(sql, read=dialect) if dialect else sqlglot.parse(sql)
+    except Exception:  # noqa: BLE001 - 解析失败按写处理
+        return "write"
+    if not expressions:
+        return "write"
+    write_names = (
+        "Insert", "Update", "Delete", "Merge", "Create", "Drop", "Alter",
+        "TruncateTable", "Grant", "Revoke", "Comment", "Rename",
+    )
+    write_types = tuple(getattr(sqlglot.exp, name) for name in write_names if hasattr(sqlglot.exp, name))
+    command_names = {"Commit", "Rollback", "Set", "Use"}
+    for expression in expressions:
+        if expression is None:
+            continue
+        if type(expression).__name__ in command_names:
+            return "write"
+        # 顶层是写语句，或 CTE / 子查询里藏了写（WITH x AS (INSERT ...) SELECT ...）
+        if isinstance(expression, write_types):
+            return "write"
+        for _ in expression.find_all(*write_types):
+            return "write"
+    return "read"
+
+
+def sqlglot_available():
+    """宿主 /status 用：装了 sqlglot 才走 AST 判定。"""
+    try:
+        import sqlglot  # noqa: F401
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def assert_query_only(sql, kind=None):
+    """查询通道入口检查：先 AST（装了 sqlglot 时），再正则兜底。
+
+    AST 把「看着像读、实际会写/锁」的语句也拦住；正则继续负责多语句、
+    可执行注释、带副作用的读（sqlglot 不一定覆盖）。
+    """
     text = sql or ""
+    verdict = _ast_verdict(text, kind)
+    if verdict == "write":
+        raise ValueError("查询通道拒绝执行写语句（AST 判定；解析失败也按写处理）")
     if "/*!" in text:
         raise ValueError("查询通道拒绝 MySQL 可执行注释（/*! ... */）：注释里的内容会被真的执行")
     if _SIDE_EFFECT_RE.search(text):
@@ -154,6 +216,84 @@ def apply_read_only(connection, kind):
                 pass
     except Exception as error:  # noqa: BLE001 - 老版本不支持就退化成「只有前置检查」
         print("[read-only] 无法开启只读事务：%s" % error, file=sys.stderr)
+
+
+# 锁等待超时（秒）：0 表示不设，等价于数据库默认（可能无限等）。
+# 由 run_request 从 payload 的 lock_timeout_seconds 注入，连接建立后立刻应用。
+_LOCK_TIMEOUT_SECONDS = 0
+
+
+def apply_lock_timeout(connection, kind):
+    """给会话设锁等待超时，避免 DDL / 写操作无限期排队。
+
+    - Oracle：ddl_lock_timeout（11g+，只影响 DDL；DML 行锁不受它控制）
+    - 达梦：LOCK_TIMEOUT
+    - PostgreSQL：lock_timeout（只影响等锁，不影响语句本身的执行时长）
+    - MySQL / MariaDB：lock_wait_timeout（MDL）+ innodb_lock_wait_timeout（行锁）
+
+    设置失败只记日志、不中断：老版本或权限不足时退回数据库默认行为。
+    """
+    seconds = _LOCK_TIMEOUT_SECONDS
+    if not seconds or seconds <= 0:
+        return
+    statements = []
+    if kind == "oracle":
+        statements.append("ALTER SESSION SET ddl_lock_timeout = %d" % seconds)
+    elif kind in ("postgres", "postgresql"):
+        statements.append("SET lock_timeout = '%dms'" % (seconds * 1000))
+    elif kind in ("mysql", "mariadb"):
+        statements.append("SET SESSION lock_wait_timeout = %d" % seconds)
+        statements.append("SET SESSION innodb_lock_wait_timeout = %d" % seconds)
+    # 达梦没有会话级 LOCK_TIMEOUT 语法（实测 SET/ALTER SESSION 都报语法错误）：
+    # 它的 LOCK_TIMEOUT 是 dm.ini 的库级参数（默认有上限），由 DBA 配置，这里不设。
+    for statement in statements:
+        try:
+            cursor = connection.cursor()
+            try:
+                cursor.execute(statement)
+            finally:
+                try:
+                    cursor.close()
+                except Exception:
+                    pass
+        except Exception as error:  # noqa: BLE001 - 不支持就退回默认
+            print("[lock-timeout] 设置失败（%s）：%s" % (statement, error), file=sys.stderr)
+
+
+# 取当前会话 id（审计与排查用）。达梦按 Oracle 兼容写法试，取不到就跳过。
+_SESSION_SQL = {
+    "oracle": "SELECT SYS_CONTEXT('USERENV','SID') FROM DUAL",
+    "dm": "SELECT SYS_CONTEXT('USERENV','SID') FROM DUAL",
+    "dameng": "SELECT SYS_CONTEXT('USERENV','SID') FROM DUAL",
+    "postgres": "SELECT pg_backend_pid()",
+    "postgresql": "SELECT pg_backend_pid()",
+    "mysql": "SELECT CONNECTION_ID()",
+    "mariadb": "SELECT CONNECTION_ID()",
+}
+
+
+def fetch_session_id(connection, kind):
+    """当前会话 id；取不到返回 None（不中断执行）。
+
+    必须在 apply_read_only 之后调用：只读事务要求「事务开始时」设置，
+    这里自己发一条 SELECT 不会影响它，但顺序上放后面更稳。
+    """
+    sql = _SESSION_SQL.get(kind)
+    if not sql:
+        return None
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(sql)
+            row = cursor.fetchone()
+            return None if row is None else str(row[0])
+        finally:
+            try:
+                cursor.close()
+            except Exception:
+                pass
+    except Exception:  # noqa: BLE001 - 取不到就不记
+        return None
 
 
 def fail(message):
@@ -326,10 +466,12 @@ def query_oracle(sql, config, password, read_only=True):
     try:
         if read_only:
             apply_read_only(connection, "oracle")
+        apply_lock_timeout(connection, "oracle")
+        session_id = fetch_session_id(connection, "oracle")
         cursor = connection.cursor()
         cursor.execute(sql)
         columns, rows, truncated = _rows_from_cursor(cursor)
-        return {"ok": True, "columns": columns, "rows": rows, "rowCount": len(rows), "truncated": truncated}
+        return {"ok": True, "columns": columns, "rows": rows, "rowCount": len(rows), "truncated": truncated, "sessionId": session_id}
     finally:
         connection.close()
 
@@ -348,6 +490,8 @@ def query_postgres(sql, config, password, read_only=True):
     try:
         if read_only:
             apply_read_only(connection, "postgres")
+        apply_lock_timeout(connection, "postgres")
+        session_id = fetch_session_id(connection, "postgres")
         with connection.cursor() as cursor:
             cursor.execute(sql)
             columns = [d[0] for d in cursor.description] if cursor.description else []
@@ -361,6 +505,7 @@ def query_postgres(sql, config, password, read_only=True):
                 "rows": [[None if v is None else str(v) for v in row] for row in rows],
                 "rowCount": len(rows),
                 "truncated": truncated,
+                "sessionId": session_id,
             }
     finally:
         connection.close()
@@ -383,10 +528,12 @@ def query_mysql(sql, config, password, read_only=True):
     try:
         if read_only:
             apply_read_only(connection, "mysql")
+        apply_lock_timeout(connection, "mysql")
+        session_id = fetch_session_id(connection, "mysql")
         with connection.cursor() as cursor:
             cursor.execute(sql)
             columns, rows, truncated = _rows_from_cursor(cursor)
-            return {"ok": True, "columns": columns, "rows": rows, "rowCount": len(rows), "truncated": truncated}
+            return {"ok": True, "columns": columns, "rows": rows, "rowCount": len(rows), "truncated": truncated, "sessionId": session_id}
     finally:
         connection.close()
 
@@ -403,10 +550,12 @@ def query_dm(sql, config, password, read_only=True):
     try:
         if read_only:
             apply_read_only(connection, "dm")
+        apply_lock_timeout(connection, "dm")
+        session_id = fetch_session_id(connection, "dm")
         cursor = connection.cursor()
         cursor.execute(sql)
         columns, rows, truncated = _rows_from_cursor(cursor)
-        return {"ok": True, "columns": columns, "rows": rows, "rowCount": len(rows), "truncated": truncated}
+        return {"ok": True, "columns": columns, "rows": rows, "rowCount": len(rows), "truncated": truncated, "sessionId": session_id}
     finally:
         connection.close()
 
@@ -430,6 +579,7 @@ def execute_generic(sql, config, password):
     if kind == "oracle":
         connection = _oracle_connect(config, password)
         try:
+            apply_lock_timeout(connection, "oracle")
             cursor = connection.cursor()
             cursor.execute(sql)
             if cursor.description:
@@ -455,6 +605,7 @@ def execute_generic(sql, config, password):
             connect_timeout=20,
         )
         try:
+            apply_lock_timeout(connection, "postgres")
             with connection.cursor() as cursor:
                 cursor.execute(sql)
                 affected = cursor.rowcount
@@ -475,6 +626,7 @@ def execute_generic(sql, config, password):
             charset="utf8mb4",
         )
         try:
+            apply_lock_timeout(connection, "mysql")
             with connection.cursor() as cursor:
                 cursor.execute(sql)
                 affected = cursor.rowcount
@@ -494,6 +646,7 @@ def execute_generic(sql, config, password):
             port=int(config.get("port") or 5236),
         )
         try:
+            apply_lock_timeout(connection, "dm")
             cursor = connection.cursor()
             cursor.execute(sql)
             # 与 Oracle 分支同口径：返回结果集的语句说明不是写入，回滚后报错。
@@ -515,7 +668,261 @@ def execute_generic(sql, config, password):
     fail("写入暂不支持的库种：" + kind)
 
 
+def _parent_alive(pid):
+    """父进程（DSH host）是否还活着。父进程没了就回滚，避免孤儿进程把半套事务提交掉。"""
+    if not pid:
+        return True
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            # PROCESS_QUERY_LIMITED_INFORMATION；GetExitCodeProcess 返回 259 表示 STILL_ACTIVE
+            handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+            if not handle:
+                return False
+            try:
+                code = ctypes.c_ulong()
+                ok = ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+                return bool(ok) and code.value == 259
+            finally:
+                ctypes.windll.kernel32.CloseHandle(handle)
+        os.kill(int(pid), 0)
+        return True
+    except Exception:  # noqa: BLE001 - 查不到就当没了，宁可回滚
+        return False
+
+
+def _connect(kind, config, password):
+    """按库种建连接（script 模式用；单条通道各自保留原实现）。"""
+    if kind == "oracle":
+        return _oracle_connect(config, password)
+    if kind in ("postgres", "postgresql"):
+        import psycopg
+
+        return psycopg.connect(
+            host=config.get("host"),
+            port=config.get("port") or 5432,
+            dbname=config.get("service") or config.get("database"),
+            user=config.get("user"),
+            password=password,
+            connect_timeout=20,
+        )
+    if kind in ("mysql", "mariadb"):
+        import pymysql
+
+        return pymysql.connect(
+            host=config.get("host"),
+            port=int(config.get("port") or 3306),
+            database=config.get("service") or config.get("database"),
+            user=config.get("user"),
+            password=password,
+            connect_timeout=20,
+            charset="utf8mb4",
+        )
+    if kind in ("dm", "dameng"):
+        import dmPython
+
+        return dmPython.connect(
+            user=config.get("user"),
+            password=password,
+            server=config.get("host"),
+            port=int(config.get("port") or 5236),
+        )
+    raise ValueError("暂不支持的库种：" + str(kind))
+
+
+def execute_script(payload):
+    """多语句事务执行：同一连接里逐条跑，全部成功才 COMMIT，任何一条失败整体 ROLLBACK。
+
+    readonly=True：先 assert_query_only，并给会话加只读事务（只读脚本拿一致性快照）。
+    host 中途退出：立即 ROLLBACK，绝不留下「半套已提交」的数据。
+    """
+    statements = payload.get("statements") or []
+    if not isinstance(statements, list) or len(statements) == 0:
+        raise ValueError("script 模式需要非空 statements 数组")
+    config = _prepare(payload)
+    password = _password(payload, config)
+    readonly = payload.get("readonly") is True
+    host_pid = _non_negative_int(payload.get("host_pid"), 0)
+    kind = str(config.get("kind") or "oracle").lower()
+    if kind == "postgresql":
+        kind = "postgres"
+    if kind == "dameng":
+        kind = "dm"
+
+    connection = _connect(kind, config, password)
+    results = []
+    try:
+        apply_lock_timeout(connection, kind)
+        if readonly:
+            apply_read_only(connection, kind)
+        for index, statement in enumerate(statements):
+            text = str(statement or "").strip()
+            if text == "":
+                continue
+            if not _parent_alive(host_pid):
+                connection.rollback()
+                raise RuntimeError("父进程已退出，事务已回滚（第 " + str(index + 1) + " 条之前）")
+            if readonly:
+                assert_query_only(text, kind)
+            cursor = connection.cursor()
+            try:
+                cursor.execute(text)
+                if cursor.description:
+                    columns, rows, truncated = _rows_from_cursor(cursor)
+                    results.append(
+                        {
+                            "ok": True,
+                            "index": index,
+                            "statement": text,
+                            "kind": "query",
+                            "columns": columns,
+                            "rows": rows,
+                            "rowCount": len(rows),
+                            "truncated": truncated,
+                        }
+                    )
+                else:
+                    results.append(
+                        {
+                            "ok": True,
+                            "index": index,
+                            "statement": text,
+                            "kind": "write",
+                            "affectedRows": cursor.rowcount,
+                        }
+                    )
+            finally:
+                try:
+                    cursor.close()
+                except Exception:
+                    pass
+        connection.commit()
+        return {"ok": True, "readonly": readonly, "results": results}
+    except Exception:
+        try:
+            connection.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            connection.close()
+        except Exception:
+            pass
+
+
 # ---------------------------------------------------------------- 对外接口
+
+
+def _looks_like_connection_error(error):
+    """连接类错误（断开/句柄失效）：worker 下次请求重建连接。"""
+    name = type(error).__name__.lower()
+    text = str(error).lower()
+    return (
+        "interface" in name
+        or "operational" in name
+        or "connection" in text
+        or "断开" in text
+        or "已关闭" in text
+    )
+
+
+def serve_worker(config):
+    """常驻 worker：stdin 每行一个请求、stdout 每行一个响应，复用同一条数据库连接。
+
+    只服务只读查询（`op=query`）：写 / DDL / 事务执行仍走短命进程，保持隔离。
+    - 父进程（host）消失 / 收到 `op=close` 就退出；
+    - 连接断了自动重建一次（下次请求时）；
+    - 每次查询用独立只读事务，查完 rollback，避免长时间持有 UNDO。
+    """
+    global _LOCK_TIMEOUT_SECONDS
+    kind = str(config.get("kind") or "oracle").lower()
+    if kind == "postgresql":
+        kind = "postgres"
+    if kind == "dameng":
+        kind = "dm"
+    if kind not in ("oracle", "postgres", "mysql", "dm"):
+        return  # HTTP 网关等不使用 worker
+
+    connection = None
+    session_id = None
+
+    def ensure_connection(password):
+        nonlocal connection, session_id
+        if connection is None:
+            connection = _connect(kind, config, password)
+            apply_lock_timeout(connection, kind)
+            # PG/MySQL 的只读是会话级：连接建立时设一次，事务里不能再设
+            if kind in ("postgres", "mysql"):
+                apply_read_only(connection, kind)
+            session_id = fetch_session_id(connection, kind)
+        return connection
+
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        try:
+            request = json.loads(line)
+        except Exception:  # noqa: BLE001
+            print(json.dumps({"ok": False, "error": "请求 JSON 解析失败"}, ensure_ascii=False))
+            sys.stdout.flush()
+            continue
+        if request.get("op") == "close":
+            break
+        host_pid = _non_negative_int(request.get("host_pid"), 0)
+        if not _parent_alive(host_pid):
+            break
+        _LOCK_TIMEOUT_SECONDS = _non_negative_int(request.get("lock_timeout_seconds"), 0)
+        sql = request.get("sql") or ""
+        password = request.get("password") or ""
+        try:
+            conn = ensure_connection(password)
+            # 第二道：和短命进程一样先过 AST/正则检查，再执行
+            assert_query_only(sql, kind)
+            # Oracle/达梦的只读是事务级：每次查询前设一次，查完 rollback 结束事务
+            if kind in ("oracle", "dm"):
+                apply_read_only(conn, kind)
+            cursor = conn.cursor()
+            try:
+                cursor.execute(sql)
+                columns, rows, truncated = _rows_from_cursor(cursor)
+            finally:
+                try:
+                    cursor.close()
+                except Exception:
+                    pass
+            conn.rollback()
+            print(
+                json.dumps(
+                    {
+                        "ok": True,
+                        "columns": columns,
+                        "rows": rows,
+                        "rowCount": len(rows),
+                        "truncated": truncated,
+                        "sessionId": session_id,
+                    },
+                    ensure_ascii=False,
+                    default=str,
+                )
+            )
+        except Exception as error:  # noqa: BLE001 - 错误按协议返回，不打断 worker
+            try:
+                if connection is not None:
+                    connection.rollback()
+            except Exception:
+                pass
+            if _looks_like_connection_error(error):
+                try:
+                    connection.close()
+                except Exception:
+                    pass
+                connection = None
+                session_id = None
+            print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
+        sys.stdout.flush()
 
 
 def _prepare(payload):
@@ -525,6 +932,15 @@ def _prepare(payload):
 def _password(payload, config):
     # 密码只从宿主传入；脚本里始终只有 secret_ref，没有明文
     return payload.get("password") or ""
+
+
+def _non_negative_int(value, default=0):
+    """payload 里的数值参数：非法或负数一律回落默认值。"""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number >= 0 else default
 
 
 def query(config, sql, password, read_only=True):
@@ -549,13 +965,15 @@ def run_request(payload):
     execute —— 必须有非空 confirm（宿主面板的写闸门在这里落到执行层）。
     返回 (result_dict, log_lines)；失败时抛出异常（含 SystemExit 形式的拒绝）。
     """
+    global _LOCK_TIMEOUT_SECONDS
+    _LOCK_TIMEOUT_SECONDS = _non_negative_int(payload.get("lock_timeout_seconds"), 0)
     sql = payload.get("sql") or ""
     mode = payload.get("mode") or "query"
     config = _prepare(payload)
     password = _password(payload, config)
 
     if mode == "query":
-        assert_query_only(sql)
+        assert_query_only(sql, config.get("kind"))
         return query(config, sql, password, read_only=True), []
 
     if mode == "execute":
@@ -568,6 +986,14 @@ def run_request(payload):
             "SQL 摘要: " + preview[:300] + ("..." if len(preview) > 300 else ""),
         ]
         return execute_generic(sql, config, password), logs
+
+    if mode == "script":
+        readonly = payload.get("readonly") is True
+        if not readonly:
+            confirm = payload.get("confirm") or ""
+            if not str(confirm).strip():
+                fail("拒绝执行：写脚本必须用户明确审批（缺少 confirm）。")
+        return execute_script(payload), []
 
     fail("未知 mode：" + str(mode))
 

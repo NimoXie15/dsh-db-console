@@ -3096,6 +3096,14 @@
             if (statusRes.ok) {
               setStatus(statusRes)
               if (typeof statusRes.writePolicy === 'string') setWritePolicy(statusRes.writePolicy)
+              if (typeof statusRes.lockTimeoutSeconds === 'number') setLockTimeout(statusRes.lockTimeoutSeconds)
+              if (typeof statusRes.keepAliveEnabled === 'boolean') setKeepAlive(statusRes.keepAliveEnabled)
+            }
+            try {
+              const keepRes = await callApi('/keepalive', undefined, workspace)
+              if (keepRes.ok) setKeepAliveOverrides(keepRes.overrides ?? {})
+            } catch {
+              // 覆盖层读不到就按默认（跟随自动）
             }
             if (treeRes.ok) setTree(treeRes)
             if (connRes.ok) {
@@ -3208,6 +3216,12 @@
           })
         /** 插件级写入总闸（read / confirm / write），来自 /status，改完立刻写回 settings。 */
         const [writePolicy, setWritePolicy] = useState('write')
+        /** 锁等待超时（秒）：0 = 不设；改完立刻写 settings.json（所有连接共用）。 */
+        const [lockTimeout, setLockTimeout] = useState(5)
+        /** 常驻 worker 总开关：开启后按热点自动复用连接（只读查询）。 */
+        const [keepAlive, setKeepAlive] = useState(false)
+        /** 连接级 worker 覆盖：{ [connId]: 'always' | 'never' }，空 = 跟随自动。 */
+        const [keepAliveOverrides, setKeepAliveOverrides] = useState({})
         const changeWritePolicy = useCallback(
           async (next) => {
             const prev = writePolicy
@@ -3590,6 +3604,60 @@
           // rowCache 要进依赖：追加时按它算偏移；current / resultPageSize 决定方言与页大小
           [attach, current, resultPageSize, rowCache],
         )
+
+        /**
+         * 事务执行：把编辑器（或选中）拆成语句数组，交给 host 在同一个连接里跑。
+         * 全部是 read → 只读事务（同一快照）；含写则走连接模式，confirm 连接会先弹审批。
+         */
+        const runScript = useCallback(async () => {
+          const box = boxRef.current
+          const picked = box && box.selectionStart !== box.selectionEnd ? box.value.slice(box.selectionStart, box.selectionEnd) : ''
+          const text = (picked.trim() !== '' ? picked : sqlRef.current).trim()
+          if (text === '') return setError('请先写一条 SQL')
+          if (!attach) return setError('请先选一个连接')
+          // PL/SQL 匿名块整段作为一条语句；普通脚本按分号拆
+          const statements = /^\s*(?:BEGIN|DECLARE)\b/i.test(text)
+            ? [text]
+            : splitSqlStatements(text).map((item) => item.text)
+          if (statements.length === 0) return setError('没有可执行的语句')
+          setBusy(true)
+          setError('')
+          setNotice('')
+          try {
+            const res = await callApi('/execute-script', { id: attach, statements, mode: sqlMode }, workspace)
+            if (res.ok) {
+              const items = (res.results ?? []).map((item) => ({
+                sql: item.statement ?? '',
+                result:
+                  item.kind === 'query'
+                    ? { columns: item.columns, rows: item.rows, rowCount: item.rowCount, truncated: item.truncated }
+                    : { columns: null, rows: [], rowCount: 0, message: '执行完成', affectedRows: item.affectedRows },
+              }))
+              setBatchResults(items)
+              setActiveBatch(0)
+              setResult(null)
+              setRowCache({ rows: [], done: true })
+              setResultPage(1)
+              setPending(null)
+              setSqlError(null)
+              setNotice(
+                (res.readonly ? '只读事务（同一快照）· ' : '事务已提交 · ') +
+                  items.length +
+                  ' 条语句' +
+                  (res.affectedRows ? ' · 影响 ' + res.affectedRows + ' 行' : ''),
+              )
+            } else {
+              const message = res.error ?? res.code ?? '事务执行失败'
+              setError(condenseSqlError(message))
+              setErrorRaw(message)
+              setSqlError(null)
+            }
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+          } finally {
+            setBusy(false)
+          }
+        }, [attach, sqlMode, workspace])
 
         const test = useCallback(async (id) => {
           if (!id) return
@@ -4090,11 +4158,65 @@
         useEffect(() => {
           setHlStyle(loadHlStyle(theme))
         }, [theme])
+        /** 常驻 worker 总开关：写 settings.json，立即生效。 */
+        const saveKeepAlive = async (enabled) => {
+          try {
+            const res = await callApi('/settings', { keepAliveEnabled: !!enabled }, workspace)
+            if (res.ok) {
+              setKeepAlive(res.settings.keepAliveEnabled === true)
+              setNotice(enabled ? '常驻连接已开启（只读查询按热点复用）' : '常驻连接已关闭')
+              setError('')
+            } else {
+              setError(res.error ?? '保存常驻开关失败')
+            }
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+          }
+        }
+
+        /** 连接级常驻覆盖：写 keepalive.json，mode = always / never / auto。 */
+        const saveKeepAliveOverride = async (connId, mode) => {
+          try {
+            const res = await callApi('/keepalive', { id: connId, mode }, workspace)
+            if (res.ok) {
+              setKeepAliveOverrides(res.overrides ?? {})
+              setNotice(
+                mode === 'always'
+                  ? '「' + connId + '」已设为强制常驻'
+                  : mode === 'never'
+                    ? '「' + connId + '」已设为禁止常驻'
+                    : '「' + connId + '」恢复为跟随自动',
+              )
+              setError('')
+            } else {
+              setError(res.error ?? '保存常驻覆盖失败')
+            }
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+          }
+        }
+
         /**
          * 「设置」面板：语法高亮 / 美化规则 / 缩写替换都收在这里。
          * 执行放编辑器右上角，设置类的东西不该和它挤在同一条工具栏上。
          */
         const [showSettings, setShowSettings] = useState(false)
+        /** 锁等待超时：失焦时写 settings.json（0 = 不设），所有连接共用。 */
+        const saveLockTimeout = async (seconds) => {
+          const value = Math.min(600, Math.max(0, Math.round(Number(seconds) || 0)))
+          try {
+            const res = await callApi('/settings', { lockTimeoutSeconds: value }, workspace)
+            if (res.ok) {
+              setLockTimeout(res.settings.lockTimeoutSeconds ?? value)
+              setNotice('锁等待超时已设为 ' + value + ' 秒')
+              setError('')
+            } else {
+              setError(res.error ?? '保存锁等待超时失败')
+            }
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+          }
+        }
         /** 设置浮层的位置（点齿轮时按按钮位置算） */
         const [settingsPos, setSettingsPos] = useState({ top: 120, left: 60 })
         const settingsRef = useRef(null)
@@ -5342,6 +5464,25 @@
                   h('option', { value: 'rw' }, '允许写入'),
                 ),
               ),
+              // 连接级常驻覆盖：只在编辑已有连接时出现（新建时 id 还是空的）
+              form.id
+                ? field(
+                    '常驻',
+                    h(
+                      'select',
+                      {
+                        className: 'dbc-select',
+                        value: keepAliveOverrides[form.id] ?? 'auto',
+                        'aria-label': '常驻连接',
+                        title: '只读查询是否复用连接：跟随自动（5 分钟内 ≥5 次才开）/ 强制常驻 / 禁止常驻',
+                        onChange: (e) => saveKeepAliveOverride(form.id, e.target.value),
+                      },
+                      h('option', { value: 'auto' }, '跟随自动'),
+                      h('option', { value: 'always' }, '强制常驻'),
+                      h('option', { value: 'never' }, '禁止常驻'),
+                    ),
+                  )
+                : null,
             ),
             has('dsn') || has('thickLib')
               ? h(
@@ -6220,6 +6361,17 @@
                   h(
                     'button',
                     {
+                      className: 'dbc-btn sm',
+                      style: { flex: 'none' },
+                      disabled: busy,
+                      title: '把当前编辑器（或选中）拆成多条语句，在同一个连接里作为一个事务执行：全部成功才提交，任何一条失败整体回滚',
+                      onClick: runScript,
+                    },
+                    '事务执行',
+                  ),
+                  h(
+                    'button',
+                    {
                       className: 'dbc-btn sm primary',
                       style: { flex: 'none' },
                       disabled: busy,
@@ -6315,6 +6467,42 @@
                   h(
                   'div',
                   { className: 'dbc-builder' },
+                  h(
+                    'div',
+                    { className: 'dbc-row', style: { flexWrap: 'nowrap' } },
+                    h('span', { className: 'dbc-builder-label', style: { flex: 'none' } }, '锁等待超时'),
+                    h('input', {
+                      className: 'dbc-input sm',
+                      type: 'number',
+                      min: 0,
+                      max: 600,
+                      step: 1,
+                      style: { width: '72px', flex: 'none' },
+                      value: String(lockTimeout),
+                      onChange: (e) => setLockTimeout(Math.min(600, Math.max(0, Number(e.target.value) || 0))),
+                      onBlur: (e) => saveLockTimeout(Number(e.target.value)),
+                    }),
+                    h(
+                      'span',
+                      { className: 'dbc-muted', style: { fontSize: '11px' } },
+                      '秒 · 0 = 不设；等锁超时后直接报错，而不是无限排队',
+                    ),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dbc-row', style: { flexWrap: 'nowrap' } },
+                    h('span', { className: 'dbc-builder-label', style: { flex: 'none' } }, '常驻连接'),
+                    h('input', {
+                      type: 'checkbox',
+                      checked: keepAlive,
+                      onChange: (e) => saveKeepAlive(e.target.checked),
+                    }),
+                    h(
+                      'span',
+                      { className: 'dbc-muted', style: { fontSize: '11px' } },
+                      '开启后 5 分钟内查同一条连接 ≥5 次会自动复用连接；空闲 10 分钟释放（只影响只读查询）',
+                    ),
+                  ),
                   h(
                     'div',
                     { className: 'dbc-row' },

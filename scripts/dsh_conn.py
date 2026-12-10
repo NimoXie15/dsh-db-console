@@ -83,14 +83,14 @@ def _serve(config, label):
         request = json.loads(raw)
     except Exception:
         return False
+    # 透传请求里的所有字段：query/execute/script 各自要用的 statements / readonly /
+    # lock_timeout_seconds / host_pid 都在这里。只挑 sql/mode/password 会把新字段静默丢掉
+    # （曾经导致事务执行被当成写脚本、锁超时永远不生效）。
+    payload = dict(request)
+    payload["config"] = config
+    payload["password"] = _password(request.get("password"))
     try:
-        result, logs = _request(
-            config,
-            request.get("sql") or "",
-            request.get("mode") or "query",
-            request.get("password"),
-            request.get("confirm"),
-        )
+        result, logs = _db_run().run_request(payload)
     except SystemExit:
         raise
     except Exception as error:  # noqa: BLE001 - 任何异常都要转成协议里的可读错误
@@ -134,9 +134,13 @@ def _cli(config, label, argv):
 def serve(config, name=None):
     """统一入口：stdin 有请求就走宿主协议，否则按命令行用。
 
+    `DBC_WORKER=1` 时进入常驻 worker 模式（stdin 逐行请求，连接复用，只服务只读查询）。
     `isatty()` 判断是为了交互式终端里跑 `--sql` 时不被 stdin.read() 卡住。
     """
     label = name or config.get("name") or config.get("id") or "?"
+    if os.environ.get("DBC_WORKER") == "1" and not sys.stdin.isatty():
+        _db_run().serve_worker(config)
+        return
     if not sys.stdin.isatty():
         if _serve(config, label):
             return

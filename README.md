@@ -54,8 +54,26 @@
 
 ### 模型工具 `DbConsole`
 
-`list_connections` / `test` / `query` / `execute` / `schema` / `preview`。
+`list_connections` / `test` / `query` / `execute` / `run_script` / `schema` / `preview`。
 与面板共用同一套模式闸门与审计，模型无法绕过。
+`query` 支持 `offset/limit` 方言分页并返回 `hasMore`；`run_script` 在同一个连接里执行多条语句，
+全部成功才提交、任一失败整体回滚。
+
+### 锁等待与事务
+
+- 每条连接执行前按库种设置锁等待超时（`settings.lockTimeoutSeconds`，默认 5 秒）：
+  Oracle `ddl_lock_timeout`、PG `lock_timeout`、MySQL `lock_wait_timeout`；达梦没有会话级语法，
+  用 dm.ini 的库级 `LOCK_TIMEOUT`（默认有上限）。
+  等锁超时直接报错，不再无限排队。
+- 面板「事务执行」与工具 `run_script`：多条语句同一连接、全部成功才 COMMIT，任一失败整体 ROLLBACK。
+- 执行器会检测 host 进程是否存活：host 中途退出时立即回滚，避免孤儿进程提交半套事务。
+- 装了 `sqlglot` 时对查询通道做 AST 判定（可识别可写 CTE、FOR UPDATE），解析失败按写处理；
+  未安装则退回原来的正则判定。
+
+### 给模型的说明
+
+`docs/model-guide.md` 是模型可读的操作手册（动作、权限、分页、事务、锁超时、错误码）；
+工具的 `TOOL_DESCRIPTION` 是它的精简版。
 
 ## 支持的库种
 
@@ -133,9 +151,9 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 | `$DSH_HOME/db-console/tree.json` | 分组树与排序 |
 | `$DSH_HOME/db-console/secrets.json` | 密码（键为 `db-console/<连接id>`） |
 | `$DSH_HOME/db-console/modes.json` | 每条连接的 `ro/confirm/rw` 覆盖层 |
-| `$DSH_HOME/db-console/settings.json` | `pythonPath`、`scriptsDir` |
+| `$DSH_HOME/db-console/settings.json` | `pythonPath`、`scriptsDir`、`writePolicy`、`lockTimeoutSeconds` |
 | `$DSH_HOME/db-console/scripts/` | `db_run.py` + `dsh_conn.py` 运行副本 |
-| `$DSH_HOME/db-console/audit.jsonl` | 每次 test / query / execute / 增删改连接与分组 |
+| `$DSH_HOME/db-console/audit-YYYY-MM-DD.jsonl` | 每次 test / query / execute / 事务执行 / 连接与分组变更；按天切分、保留 90 天。旧版单文件 `audit.jsonl` 仍可读 |
 | 浏览器 localStorage `dsh-db-console.*` | 界面记忆：页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 / 表单草稿与上次打开的表单（24 小时后草稿失效） |
 
 ## 常见问题

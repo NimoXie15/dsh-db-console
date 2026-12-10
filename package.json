@@ -18,6 +18,7 @@
     "client/",
     "scripts/db_run.py",
     "scripts/dsh_conn.py",
+    "docs/model-guide.md",
     "cordis.patch.yml",
     "README.md",
     "DEVELOPMENT.md"
