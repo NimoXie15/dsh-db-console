@@ -137,10 +137,10 @@ python -m py_compile scripts/*.py
 
 ## 已知限制
 
-- 每次执行起一个 Python 进程（1–2 秒），无连接池；频繁查询可考虑后续的常驻 worker（未实现）。
+- 每次执行起一个 Python 进程（1–2 秒）。设置里可开「常驻 worker」复用只读连接（默认关；5 分钟内同一连接 ≥5 次读才自动起，10 分钟空闲退出，最多 3 个）。worker 只跑只读查询，请求带 `id`、stdin/stdout 都是 UTF-8；写与事务仍走短命进程。
 - 结果行数上限 5000；超出置 `truncated`。模型侧可用 `offset/limit` 分页，面板在已取回的行里切页。
 - 审计按天切分（`audit-YYYY-MM-DD.jsonl`，保留 90 天）；不做数据库侧审计，也不做 hash 链。
-- `sqlglot` 是可选依赖：没装时 `assert_query_only()` 退回正则判定，行为与旧版一致。
+- `sqlglot` 是可选依赖：装了走 AST 白名单（只有 Select/Union/.../Explain 算读，CALL、EXEC、BEGIN...END、SELECT ... INTO 等按写处理）；没装时 `assert_query_only()` 退回正则判定。
 - 写入只对 Oracle / PostgreSQL / MySQL / MariaDB / 达梦 有分支实现；HTTP 网关通道只读。
 - 智能提示对 `FROM t1, t2` 只认第一个表。
 - 取消执行只杀本地 Python 进程；数据库端会话可能残留（普通账号也杀不了别人的会话）。

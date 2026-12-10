@@ -1,6 +1,6 @@
 {
   "name": "@nimoxie/dsh-db-console",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "DSH 侧边栏数据库控制台：Oracle / PostgreSQL / MySQL / MariaDB / 达梦 与 HTTP 通道，连接管理、SQL 控制台与可控写操作",
   "license": "MIT",
   "author": "NimoXie",
