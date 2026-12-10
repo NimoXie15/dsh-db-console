@@ -28,6 +28,12 @@ try:
 except Exception:
     pass
 
+# worker 模式按行读 stdin：Windows 默认 ANSI 代码页会在中文 + 反斜杠时吃掉 JSON 转义
+try:
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 HERE = Path(__file__).resolve().parent
 ROW_LIMIT = 5000
 # thick 模式要认的客户端库文件名（Windows / Linux / macOS）
@@ -116,8 +122,8 @@ def _count_statements(sql):
     masked = _mask(sql)
     parts = masked.split(";")
     count = 0
-    for index, part in enumerate(parts):
-        if index == len(parts) - 1 and part.strip() == "":
+    for part in parts:
+        if part.strip() == "":
             continue
         count += 1
     return count
@@ -155,16 +161,23 @@ def _ast_verdict(sql, kind):
         "TruncateTable", "Grant", "Revoke", "Comment", "Rename",
     )
     write_types = tuple(getattr(sqlglot.exp, name) for name in write_names if hasattr(sqlglot.exp, name))
-    command_names = {"Commit", "Rollback", "Set", "Use"}
+    # 白名单：只有这些顶层类型才算「读」。CALL / EXEC / LOCK TABLE / BEGIN ... END
+    # 以及 sqlglot 以后新增的节点都会落到「不认识」分支，按写处理，避免黑名单漏判。
+    read_names = ("Select", "Union", "Intersect", "Except", "Subquery", "With", "Describe", "Show", "Explain")
+    read_types = tuple(getattr(sqlglot.exp, name) for name in read_names if hasattr(sqlglot.exp, name))
+    into_type = getattr(sqlglot.exp, "Into", None)
     for expression in expressions:
         if expression is None:
             continue
-        if type(expression).__name__ in command_names:
-            return "write"
         # 顶层是写语句，或 CTE / 子查询里藏了写（WITH x AS (INSERT ...) SELECT ...）
         if isinstance(expression, write_types):
             return "write"
+        if not isinstance(expression, read_types):
+            return "write"
         for _ in expression.find_all(*write_types):
+            return "write"
+        # PG 的 SELECT ... INTO 新表（CTAS）在 AST 里仍是 Select，单独判掉
+        if into_type is not None and expression.find(into_type) is not None:
             return "write"
     return "read"
 
@@ -847,12 +860,30 @@ def serve_worker(config):
 
     connection = None
     session_id = None
+    # 上次建连用的密码、已应用的锁超时：变了就重建 / 重设，别让 worker 一直用旧值
+    applied = {"password": None, "lock": None}
+
+    def emit(payload, req_id):
+        """worker 响应：把请求 id 原样带回，宿主按 id 配对（见 lib/index.js 的 workerRequest）。"""
+        if req_id is not None:
+            payload["id"] = req_id
+        print(json.dumps(payload, ensure_ascii=False, default=str))
+        sys.stdout.flush()
 
     def ensure_connection(password):
         nonlocal connection, session_id
+        if connection is not None and applied["password"] != password:
+            try:
+                connection.close()
+            except Exception:  # noqa: BLE001 - 关不掉就丢弃引用，重建
+                pass
+            connection = None
+            session_id = None
         if connection is None:
             connection = _connect(kind, config, password)
             apply_lock_timeout(connection, kind)
+            applied["password"] = password
+            applied["lock"] = _LOCK_TIMEOUT_SECONDS
             # PG/MySQL 的只读是会话级：连接建立时设一次，事务里不能再设
             if kind in ("postgres", "mysql"):
                 apply_read_only(connection, kind)
@@ -866,8 +897,7 @@ def serve_worker(config):
         try:
             request = json.loads(line)
         except Exception:  # noqa: BLE001
-            print(json.dumps({"ok": False, "error": "请求 JSON 解析失败"}, ensure_ascii=False))
-            sys.stdout.flush()
+            emit({"ok": False, "error": "请求 JSON 解析失败"}, None)
             continue
         if request.get("op") == "close":
             break
@@ -879,6 +909,9 @@ def serve_worker(config):
         password = request.get("password") or ""
         try:
             conn = ensure_connection(password)
+            if applied["lock"] != _LOCK_TIMEOUT_SECONDS:
+                apply_lock_timeout(conn, kind)
+                applied["lock"] = _LOCK_TIMEOUT_SECONDS
             # 第二道：和短命进程一样先过 AST/正则检查，再执行
             assert_query_only(sql, kind)
             # Oracle/达梦的只读是事务级：每次查询前设一次，查完 rollback 结束事务
@@ -894,19 +927,16 @@ def serve_worker(config):
                 except Exception:
                     pass
             conn.rollback()
-            print(
-                json.dumps(
-                    {
-                        "ok": True,
-                        "columns": columns,
-                        "rows": rows,
-                        "rowCount": len(rows),
-                        "truncated": truncated,
-                        "sessionId": session_id,
-                    },
-                    ensure_ascii=False,
-                    default=str,
-                )
+            emit(
+                {
+                    "ok": True,
+                    "columns": columns,
+                    "rows": rows,
+                    "rowCount": len(rows),
+                    "truncated": truncated,
+                    "sessionId": session_id,
+                },
+                request.get("id"),
             )
         except Exception as error:  # noqa: BLE001 - 错误按协议返回，不打断 worker
             try:
@@ -921,7 +951,7 @@ def serve_worker(config):
                     pass
                 connection = None
                 session_id = None
-            print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
+            emit({"ok": False, "error": str(error)}, request.get("id"))
         sys.stdout.flush()
 
 
