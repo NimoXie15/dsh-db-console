@@ -87,7 +87,7 @@ ctx.slots.inject('sidebar.right.pane.tab.title', () =>
 
 0. **应急总闸**：`settings.writePolicy`（`read` | `confirm` | `write`，默认 `write` = 跟随连接）。`effectiveMode()` 与连接模式取交集，只收紧不放宽。
 1. `classify(sql)`（`lib/index.js`）把语句分 `read / ddl / dml / other`。数据库账号不一定有只读权限兜底，所以**宁可误判成写**：剥前导注释、拦多语句、MySQL 可执行注释（`/*!`）、副作用读（`INTO OUTFILE` / `LOAD_FILE` / `pg_read_file` / `COPY ... PROGRAM`），再处理 PG 可写 CTE、`SELECT ... FOR UPDATE`、`EXPLAIN ANALYZE`。`__sqlGuard` 暴露内部函数供自测。
-2. `executeRequest` 按连接模式放行：`ro` 直接拒绝；`confirm` 依赖 `tools/pre-execute` 闸门（对话框审批，模型拿不到凭据，闸门出错 fail-closed）。
+2. `executeRequest` 按连接模式放行：`ro` 直接拒绝；`confirm` 依赖 `tools/pre-execute` 闸门。会话审批策略为 `ask` 时返回 `{kind:'ask'}` 走 DSH 原生审批；为 `never`（`danger-full-access` / 完全权限预设）时原生会在分发前直接拒绝，闸门改调 `ctx.get('userQuestions').ask()` 的 approval intent 做插件级确认（`exec.agent` + `exec.signal`）：只有明确选「允许执行」才 `next()`，拒绝/取消/无应答一律 deny。仅当 userQuestions 服务和 agent 可用才启用，否则退回原生 ask；模型拿不到凭据，闸门出错 fail-closed。
 3. `scripts/db_run.py` 是独立第二道：`assert_query_only()` 先做 AST 判定（装了 `sqlglot` 时：`_ast_verdict()` 会遍历整棵语法树，可写 CTE、`FOR UPDATE` 都判写；未安装或解析失败按写处理/退回正则），再重做多语句/可执行注释/副作用读/写前缀检查；连上后再 `apply_read_only()` 给会话加只读事务（Oracle/达梦 `SET TRANSACTION READ ONLY`、PG `SET SESSION CHARACTERISTICS`、MySQL `SET SESSION TRANSACTION READ ONLY`）。写入通道要求非空 `confirm`。
 
 **锁等待超时**：连接建立后 `apply_lock_timeout()` 按库种设会话级超时（Oracle `ddl_lock_timeout`、PG `lock_timeout`、MySQL `lock_wait_timeout` + `innodb_lock_wait_timeout`），值来自 `settings.lockTimeoutSeconds`（默认 5，0 = 不设）。设置失败只打 stderr，不中断执行。**达梦没有会话级 LOCK_TIMEOUT 语法**（实测 `SET LOCK_TIMEOUT` / `ALTER SESSION SET` 均报语法错误），它的 `LOCK_TIMEOUT` 是 dm.ini 的库级参数（默认有上限），由 DBA 配置，插件不设。
