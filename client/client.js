@@ -3093,12 +3093,13 @@
               callApi('/connections', undefined, workspace),
               callApi('/tree', undefined, workspace),
             ])
-            if (statusRes.ok) {
-              setStatus(statusRes)
-              if (typeof statusRes.writePolicy === 'string') setWritePolicy(statusRes.writePolicy)
-              if (typeof statusRes.lockTimeoutSeconds === 'number') setLockTimeout(statusRes.lockTimeoutSeconds)
-              if (typeof statusRes.keepAliveEnabled === 'boolean') setKeepAlive(statusRes.keepAliveEnabled)
-            }
+              if (statusRes.ok) {
+                setStatus(statusRes)
+                if (typeof statusRes.writePolicy === 'string') setWritePolicy(statusRes.writePolicy)
+                if (typeof statusRes.lockTimeoutSeconds === 'number') setLockTimeout(statusRes.lockTimeoutSeconds)
+                if (typeof statusRes.oracleClient === 'string') setOracleClient(statusRes.oracleClient)
+                if (typeof statusRes.keepAliveEnabled === 'boolean') setKeepAlive(statusRes.keepAliveEnabled)
+              }
             try {
               const keepRes = await callApi('/keepalive', undefined, workspace)
               if (keepRes.ok) setKeepAliveOverrides(keepRes.overrides ?? {})
@@ -3218,6 +3219,8 @@
         const [writePolicy, setWritePolicy] = useState('write')
         /** 锁等待超时（秒）：0 = 不设；改完立刻写 settings.json（所有连接共用）。 */
         const [lockTimeout, setLockTimeout] = useState(5)
+        /** 插件级 Oracle Instant Client 默认路径；留空 = 自动检测/复用已用过的 client。 */
+        const [oracleClient, setOracleClient] = useState('')
         /** 常驻 worker 总开关：开启后按热点自动复用连接（只读查询）。 */
         const [keepAlive, setKeepAlive] = useState(false)
         /** 连接级 worker 覆盖：{ [connId]: 'always' | 'never' }，空 = 跟随自动。 */
@@ -4217,6 +4220,22 @@
             setError(e instanceof Error ? e.message : String(e))
           }
         }
+        /** 插件级 Oracle Instant Client 默认路径：所有 Oracle 连接共用；留空 = 自动检测/复用。 */
+        const saveOracleClient = async (value) => {
+          const next = String(value ?? '').trim()
+          try {
+            const res = await callApi('/settings', { oracleClient: next }, workspace)
+            if (res.ok) {
+              setOracleClient(res.settings && typeof res.settings.oracleClient === 'string' ? res.settings.oracleClient : next)
+              setNotice(next ? 'Oracle Client 路径已保存' : 'Oracle Client 已恢复自动检测')
+              setError('')
+            } else {
+              setError(res.error ?? '保存 Oracle Client 路径失败')
+            }
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+          }
+        }
         /** 设置浮层的位置（点齿轮时按按钮位置算） */
         const [settingsPos, setSettingsPos] = useState({ top: 120, left: 60 })
         const settingsRef = useRef(null)
@@ -5071,7 +5090,17 @@
             let alive = true
             callApi('/oracle-clients', undefined, workspace)
               .then((res) => {
-                if (alive && res && res.ok) setClientDirs(Array.isArray(res.dirs) ? res.dirs : [])
+                if (!alive || !res || !res.ok) return
+                const dirs = Array.isArray(res.dirs) ? res.dirs : []
+                setClientDirs(dirs)
+                // 只有一个候选就直接带进表单，省得手选；连接自己已经填过的值不覆盖
+                if (dirs.length === 1) {
+                  setForm((prev) => {
+                    if (prev.driver !== 'oracle') return prev
+                    if (typeof prev.thickLib === 'string' && prev.thickLib.trim() !== '') return prev
+                    return { ...prev, thickLib: dirs[0] }
+                  })
+                }
               })
               .catch(() => {})
             return () => {
@@ -6486,6 +6515,26 @@
                       'span',
                       { className: 'dbc-muted', style: { fontSize: '11px' } },
                       '秒（0 = 不设）',
+                    ),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dbc-row', style: { flexWrap: 'wrap' } },
+                    h('span', { className: 'dbc-builder-label', style: { flex: 'none' } }, 'Oracle Client'),
+                    h('input', {
+                      className: 'dbc-input sm',
+                      type: 'text',
+                      value: oracleClient,
+                      placeholder: '留空 = 自动检测/复用',
+                      'aria-label': 'Oracle Instant Client 默认路径',
+                      style: { flex: '1', minWidth: '180px' },
+                      onChange: (e) => setOracleClient(e.target.value),
+                      onBlur: (e) => saveOracleClient(e.target.value),
+                    }),
+                    h(
+                      'span',
+                      { className: 'dbc-muted', style: { width: '100%', fontSize: '11px' } },
+                      '所有 Oracle 连接共用；连接自己的 Instant Client 路径优先',
                     ),
                   ),
                   h(
