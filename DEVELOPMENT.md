@@ -26,6 +26,9 @@ Instant Client 目录含中文时，python-oracledb 在 Windows 的 C 层按 ANS
 直接失败并报 **DPI-1047**（字面像「没装 64 位客户端」，实际客户端是好的）。`_oracle_init_client`
 会先给该目录建一个纯 ASCII 的目录联接（`%LOCALAPPDATA%\dsh-db-console-oci\<hash>`，只是映射、
 不动文件），再交给 `init_oracle_client`；联接建不出来才报错并提示换纯英文路径。
+建过的 junction 缓存会被宿主 `oracleClientCandidates()` 和 Python `_oracle_client_dir()` 扫到，
+所以中文路径用过一次之后，`DPY-3010` 会自动切 thick 重试，不需要再手选。面板「设置」里的
+`settings.oracleClient` 是所有 Oracle 连接共用的默认路径；连接自己的 `thickLib` 优先。
 
 ## 面板重挂与草稿
 
@@ -110,7 +113,7 @@ ctx.slots.inject('sidebar.right.pane.tab.title', () =>
 - host 通过 `spawn(python, [script])` 执行，stdin 送 JSON，stdout 取最后一行 JSON。
 - 解释器探测在 `resolvePython()`：`settings.pythonPath` → 环境变量 → `PATH` → `py` 启动器；候选必须真跑一次，命中后缓存。
 - 缺驱动的错误由 `scriptFailure()` 翻译成「装什么」的人话。
-- **Oracle thick 模式**：`python-oracledb` 的 thin 只支持 12.1 及以上，11.2 及更早只能在连上之前调 `init_oracle_client(lib_dir)`。`db_run.py` 的 `_oracle_connect()` 统一处理：`thick_lib` → `DSH_DB_CONSOLE_ORACLE_CLIENT` → PATH 里带 `oci.dll` / `libclntsh` 的目录；thin 报 `DPY-3010` 时自动切 thick 重连一次，仍失败就抛人话提示。新增 Oracle 连接入口时别绕过它。
+- **Oracle thick 模式**：`python-oracledb` 的 thin 只支持 12.1 及以上，11.2 及更早只能在连上之前调 `init_oracle_client(lib_dir)`。`db_run.py` 的 `_oracle_connect()` 统一处理：连接 `thick_lib`（宿主会回退到 `settings.oracleClient`）→ `DSH_DB_CONSOLE_ORACLE_CLIENT` → PATH 里带 `oci.dll` / `libclntsh` 的目录 → 插件 ASCII junction 缓存；thin 报 `DPY-3010` 时自动切 thick 重连一次，仍失败就抛人话提示。宿主 `oracleClientCandidates()` 还会扫已配置连接、全局设置和 junction 缓存给表单/自动填入；worker 用环境变量继承全局设置。新增 Oracle 连接入口时别绕过它。
 
 ## 开发循环
 

@@ -349,7 +349,8 @@ def _oracle_dsn(config):
 def _oracle_client_dir(config):
     """thick 模式要的 Instant Client 目录；找不到返回空串。
 
-    顺序：连接里的 thick_lib → DSH_DB_CONSOLE_ORACLE_CLIENT → PATH 里带 oci.dll / libclntsh 的目录。
+    顺序：连接里的 thick_lib → DSH_DB_CONSOLE_ORACLE_CLIENT → PATH 里带 oci.dll / libclntsh 的目录
+    → 插件自己建过的 ASCII junction 缓存（中文路径用过一次之后就能自动复用）。
     """
     for raw in (config.get("thick_lib"), os.environ.get("DSH_DB_CONSOLE_ORACLE_CLIENT")):
         text = str(raw or "").strip()
@@ -359,6 +360,9 @@ def _oracle_client_dir(config):
         text = part.strip()
         if text and any(os.path.exists(os.path.join(text, name)) for name in CLIENT_LIB_NAMES):
             return text
+    cached = _cached_client_dirs()
+    if cached:
+        return cached[0]
     return ""
 
 
@@ -368,6 +372,31 @@ def _has_non_ascii(text):
         return False
     except UnicodeEncodeError:
         return True
+
+
+def _cached_client_dirs():
+    """插件自己建过的 ASCII junction 缓存目录（%LOCALAPPDATA%/dsh-db-console-oci/*）。"""
+    if os.name != "nt":
+        return []
+    import tempfile
+
+    found = []
+    bases = [os.environ.get("LOCALAPPDATA"), os.environ.get("PUBLIC"), tempfile.gettempdir()]
+    for base in bases:
+        if not base or _has_non_ascii(base):
+            continue
+        root = os.path.join(base, "dsh-db-console-oci")
+        try:
+            names = os.listdir(root)
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.join(root, name)
+            if not os.path.isdir(path):
+                continue
+            if any(os.path.exists(os.path.join(path, lib)) for lib in CLIENT_LIB_NAMES) and path not in found:
+                found.append(path)
+    return found
 
 
 def _ascii_client_dir(lib_dir):
@@ -435,11 +464,12 @@ def _thin_hint(found=""):
         "11.2 及更早的库必须用 thick 模式（加载 Oracle Instant Client）。"
     )
     if found:
-        return head + "已找到 Instant Client：" + found + "，把它填进连接表单「自定义」页的「Instant Client 路径」后重试。"
+        return head + "已找到 Instant Client：" + found + "，并已自动用 thick 模式重试，但仍失败；请检查客户端版本/位数，或把该路径填进连接表单「自定义」页的「Instant Client 路径」。"
     return (
         head
+        + "本机自动检测（连接、环境变量、PATH、插件缓存）没有找到 Instant Client。"
         + "修法：下载 Oracle Instant Client（Basic 包，解压即用），把解压目录填进连接表单「自定义」页的"
-        + "「Instant Client 路径」，或设环境变量 DSH_DB_CONSOLE_ORACLE_CLIENT 指向该目录。"
+        + "「Instant Client 路径」或插件「设置」里的 Oracle Client，或设环境变量 DSH_DB_CONSOLE_ORACLE_CLIENT 指向该目录。"
     )
 
 
