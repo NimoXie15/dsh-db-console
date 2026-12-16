@@ -5041,9 +5041,17 @@
             }
           }
           /** Oracle 这类支持 DSN 的库种：基本 / TNS / 自定义 三页（仿 DBeaver） */
-          const [formTab, setFormTab] = useState(() =>
-            draft && (draft.formTab === 'tns' || draft.formTab === 'custom') ? draft.formTab : 'basic',
-          )
+          const [formTab, setFormTab] = useState(() => {
+            // 用户正在编辑的草稿页签优先（tns / custom 都会带着自己的输入状态）
+            if (draft && (draft.formTab === 'tns' || draft.formTab === 'custom')) return draft.formTab
+            const kindSpec = (status?.kinds ?? []).find((k) => k.id === form.driver) ?? null
+            const canDsn = !kindSpec || (kindSpec.fields ?? []).includes('dsn')
+            const dsn = String(form.dsn ?? '').trim()
+            const basicAddr = String(form.host ?? '').trim() !== '' || String(form.service ?? '').trim() !== ''
+            // 已保存的连接带 DSN：数据都在「自定义」页；旧版默认落 basic 的草稿（host/service 还空着）也回这里
+            if (isEdit && canDsn && dsn !== '' && (!draft || draft.formTab !== 'basic' || !basicAddr)) return 'custom'
+            return 'basic'
+          })
           /** 边填边存（去抖 400ms）；卸载时再补写一次——切会话/关面板，最后几个字也不丢。
               必须放在 formTab 之后：useEffect 的依赖数组是渲染期求值的。 */
           const draftTimer = useRef(null)
