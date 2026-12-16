@@ -34,6 +34,8 @@ Instant Client 目录含中文时，python-oracledb 在 Windows 的 C 层按 ANS
 
 切会话会卸载整个面板，所有组件内 state 都没了。已经落到 localStorage 的有：页签、选中连接、列宽、折叠、分隔条、**连接表单草稿**（键 `dsh-db-console.draft:<连接id|new>`，去抖 400ms，卸载前补写）与**上次打开的表单**（键 `dsh-db-console.editing`，回来时按 connId 重新找到连接再重开）。草稿不含密码字段。
 
+连接表单的初始页签：草稿的 `tns` / `custom` 优先；已保存连接 `dsn` 非空时进 `custom`（TNS 的路径/别名不落盘，保存后只留 DSN）；旧版默认落 `basic` 的草稿若 host/service 都空，也回 `custom`——否则看起来像配置丢了。
+
 ## 依赖：路径选择
 
 - **主路径**：装了 `@nimoxie/dsh-ui-tweaks`（≥0.4.0）就用它的 `window.__DSHUIW_PICK__`
