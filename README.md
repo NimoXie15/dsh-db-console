@@ -51,6 +51,7 @@
 - SQL 控制台自己有只读/读写开关，与连接模式互不影响
 - `confirm` 在审批策略为 `ask` 时走 DSH 原生 `tools/pre-execute` 审批；会话是「完全权限」（`danger-full-access`，`approval: never`）时原生会直接拒绝，插件改用 `userQuestions` 的 `approval` intent 在该会话里弹确认。两条路都只有用户明确「允许」才执行，**模型拿不到任何凭据**；闸门出错 fail-closed。
 - 子 agent、无头会话或没有回答者时 `userQuestions` 会失败 → 按拒绝处理；想用回 DSH 原生确认，把该会话的访问模式切到「工作区内修改」（`workspace-write`）。
+- 在确认框里选「其他回答」时不会执行写操作，但用户的原话会带回给模型（不是只返回一句「拒绝」）；想批准就选「允许执行」。
 
 > 应急总闸 `settings.writePolicy`（`settings.json`，默认 `write` = 跟随连接）：设成 `read` 会无视所有连接权限、一律只查。
 
