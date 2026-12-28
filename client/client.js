@@ -865,11 +865,13 @@
         /^(NUMBER|FLOAT|BINARY_FLOAT|BINARY_DOUBLE|INTEGER|DECIMAL|NUMERIC)/i.test(String(dataType ?? ''))
 
       /** 单条筛选条件 → SQL 片段；条件没填完就返回空串（忽略）。 */
-      const filterToSql = (filter, columns) => {
+      const filterToSql = (filter, columns, quoteCol) => {
         const name = String(filter?.col ?? '')
         if (name === '') return ''
         const type = (columns ?? []).find((row) => String(row[0]) === name)?.[1]
-        const col = '"' + name.replace(/"/g, '""') + '"'
+        // 列名引用交给调用方的方言：Oracle/达梦的字典名是大写（显示名被转成了小写），
+        // 不能用「显示名 + 双引号」——那样会按小写去找列，报无效的列名。
+        const col = typeof quoteCol === 'function' ? quoteCol(name) : '"' + name.replace(/"/g, '""') + '"'
         const op = String(filter?.op ?? '=')
         if (op === 'IS NULL' || op === 'IS NOT NULL') return col + ' ' + op
         const raw = String(filter?.value ?? '').trim()
@@ -893,11 +895,11 @@
        * 直接按顺序拼，不额外加括号 —— 混合 AND / OR 时请自己留意 Oracle 的优先级
        * （AND 高于 OR），要精确分组就去 SQL 控制台手写。
        */
-      const buildWhere = (filters, columns) => {
+      const buildWhere = (filters, columns, quoteCol) => {
         const parts = []
         for (const f of filters ?? []) {
           if (f.on === false) continue
-          const part = filterToSql(f, columns)
+          const part = filterToSql(f, columns, quoteCol)
           if (part === '') continue
           if (parts.length === 0) {
             parts.push(part)
@@ -909,10 +911,13 @@
       }
 
       /** 多列排序 → ORDER BY 片段。 */
-      const buildOrderBy = (orders) =>
+      const buildOrderBy = (orders, quoteCol) =>
         (orders ?? [])
           .filter((o) => o && o.col)
-          .map((o) => '"' + String(o.col).replace(/"/g, '""') + '" ' + (o.dir === 'desc' ? 'DESC' : 'ASC'))
+          .map((o) => {
+            const col = typeof quoteCol === 'function' ? quoteCol(o.col) : '"' + String(o.col).replace(/"/g, '""') + '"'
+            return col + ' ' + (o.dir === 'desc' ? 'DESC' : 'ASC')
+          })
           .join(', ')
 
       /** Oracle 自带的系统 schema：ALL_TABLES 里一大堆，混在业务库里没法用，直接排除。 */
@@ -3942,9 +3947,11 @@
                 }
                 setColumns(colRows)
               }
-              const where = buildWhere(options?.filters ?? filters, colRows)
+              // 列名的引用方式跟方言 / 真实大小写走（Oracle 系字典里是大写）
+              const colQuote = (n) => dialect.quote(queryName(dialect, n))
+              const where = buildWhere(options?.filters ?? filters, colRows, colQuote)
               // 排序只来自「筛选/排序」构造器（列头点击不再排序）
-              const orderSql = buildOrderBy(options?.orders ?? orders)
+              const orderSql = buildOrderBy(options?.orders ?? orders, colQuote)
               const core =
                 'SELECT * FROM ' +
                 qualifiedName(who, name) +
@@ -4119,8 +4126,9 @@
          */
         const openInSqlConsole = () => {
           if (!activeTable || !dialect) return
-          const where = buildWhere(filters, columns)
-          const order = buildOrderBy(orders)
+          const colQuote = (n) => dialect.quote(queryName(dialect, n))
+          const where = buildWhere(filters, columns, colQuote)
+          const order = buildOrderBy(orders, colQuote)
           const core =
             'SELECT * FROM ' +
             qualifiedName(owner, activeTable) +
