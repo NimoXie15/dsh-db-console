@@ -2782,6 +2782,12 @@
           }
         })
         const [status, setStatus] = useState(null)
+        /** 驱动安装：按钮状态、结果提示（含失败日志末尾）、轮询定时器。 */
+        const [installing, setInstalling] = useState(false)
+        const [installNotice, setInstallNotice] = useState(null)
+        const installTimerRef = useRef(null)
+        const installAliveRef = useRef(true)
+        const installBusyRef = useRef(false)
         const [connections, setConnections] = useState([])
         // 选中的连接本地记忆：下次打开直接用上次那条，不用重新选
         // 面板可用高度：用根节点实测，给 tab 内容一个确定高度，
@@ -2823,7 +2829,7 @@
           return () => {
             if (ro) ro.disconnect()
           }
-        }, [tab])
+        }, [tab, status, installNotice])
 
         // 连接列表加载后校正一次：记住的连接可能已经被删了
         useEffect(() => {
@@ -3129,6 +3135,114 @@
         useEffect(() => {
           refresh()
         }, [refresh])
+
+        /** 卸载时清掉轮询定时器：离开面板后不能再继续请求。 */
+        useEffect(() => {
+          installAliveRef.current = true
+          return () => {
+            installAliveRef.current = false
+            if (installTimerRef.current !== null) {
+              window.clearTimeout(installTimerRef.current)
+              installTimerRef.current = null
+            }
+          }
+        }, [])
+
+        const stopInstallTimer = useCallback(() => {
+          if (installTimerRef.current !== null) {
+            window.clearTimeout(installTimerRef.current)
+            installTimerRef.current = null
+          }
+        }, [])
+
+        /** 轮询后台驱动安装状态：手动安装与宿主自动安装共用，每 1.5 秒一次，最多 200 次。 */
+        const pollInstall = useCallback(async () => {
+          if (installBusyRef.current) return
+          installBusyRef.current = true
+          stopInstallTimer()
+          setInstalling(true)
+          setInstallNotice(null)
+          const fail = (text, tail) => {
+            installBusyRef.current = false
+            if (!installAliveRef.current) return
+            setInstalling(false)
+            setInstallNotice(tail === undefined ? { kind: 'error', text } : { kind: 'error', text, tail })
+          }
+          let attempts = 0
+          const poll = async () => {
+            installTimerRef.current = null
+            if (!installAliveRef.current) return
+            attempts += 1
+            try {
+              const st = await callApi('/install-status', undefined, workspace)
+              if (!installAliveRef.current) return
+              if (!st || !st.ok) {
+                fail((st && st.error) || '读取安装状态失败')
+                return
+              }
+              if (st.running) {
+                if (attempts >= 200) {
+                  fail('驱动安装仍在进行，请稍后刷新查看。')
+                  return
+                }
+                installTimerRef.current = window.setTimeout(poll, 1500)
+                return
+              }
+              if (st.exitCode === 0) {
+                await refresh()
+                if (!installAliveRef.current) return
+                installBusyRef.current = false
+                setInstalling(false)
+                setInstallNotice({ kind: 'ok', text: '驱动安装完成，已重新检测。' })
+              } else {
+                const code = st.exitCode === null || st.exitCode === undefined ? '未知' : st.exitCode
+                fail('驱动安装失败（退出码 ' + code + '），详见日志。', String(st.tail ?? '').slice(-800))
+              }
+            } catch (e) {
+              fail(e instanceof Error ? e.message : String(e))
+            }
+          }
+          installTimerRef.current = window.setTimeout(poll, 1500)
+        }, [refresh, workspace, stopInstallTimer])
+
+        /** 顶部提示条与设置里的「安装驱动」共用：启动后台任务后交给 pollInstall 轮询。 */
+        const installDrivers = useCallback(async () => {
+          if (installBusyRef.current) return
+          installBusyRef.current = true
+          stopInstallTimer()
+          setInstalling(true)
+          setInstallNotice(null)
+          try {
+            const res = await callApi('/install-drivers', {}, workspace)
+            if (!installAliveRef.current) return
+            if (!res || !res.ok) {
+              installBusyRef.current = false
+              setInstalling(false)
+              setInstallNotice({ kind: 'error', text: (res && res.error) || '启动驱动安装失败' })
+              return
+            }
+            installBusyRef.current = false
+            await pollInstall()
+          } catch (e) {
+            installBusyRef.current = false
+            if (!installAliveRef.current) return
+            setInstalling(false)
+            setInstallNotice({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
+          }
+        }, [refresh, workspace, stopInstallTimer, pollInstall])
+
+        /** 宿主首次连接时自动装驱动：/status 报 driversInstalling 就接管轮询。 */
+        const autoInstallSeenRef = useRef(false)
+        useEffect(() => {
+          if (!status) return
+          if (status.driversInstalling !== true) {
+            autoInstallSeenRef.current = false
+            return
+          }
+          if (autoInstallSeenRef.current || installBusyRef.current) return
+          autoInstallSeenRef.current = true
+          pollInstall()
+        }, [status, pollInstall])
 
         /** 分组树操作统一入口：改完拿服务端返回的新树。 */
         const treeAction = useCallback(
@@ -4169,6 +4283,26 @@
         useEffect(() => {
           setHlStyle(loadHlStyle(theme))
         }, [theme])
+        /** 缺驱动时自动安装开关：写 settings.json。 */
+        const saveAutoInstallDrivers = async (checked) => {
+          const next = !!checked
+          setStatus((prev) => (prev ? { ...prev, autoInstallDrivers: next } : prev))
+          try {
+            const res = await callApi('/settings', { autoInstallDrivers: next }, workspace)
+            if (!res || !res.ok) {
+              setStatus((prev) => (prev ? { ...prev, autoInstallDrivers: !next } : prev))
+              setError((res && res.error) || '保存自动安装开关失败')
+              return
+            }
+            await refresh()
+            setNotice(next ? '缺驱动时将自动安装（首次使用需联网）' : '已关闭缺驱动自动安装')
+            setError('')
+          } catch (e) {
+            setStatus((prev) => (prev ? { ...prev, autoInstallDrivers: !next } : prev))
+            setError(e instanceof Error ? e.message : String(e))
+          }
+        }
+
         /** 常驻 worker 总开关：写 settings.json，立即生效。 */
         const saveKeepAlive = async (enabled) => {
           try {
@@ -6555,6 +6689,55 @@
                   ),
                   h(
                     'div',
+                    { className: 'dbc-row', style: { flexWrap: 'wrap' }, 'data-dbc': 'python-row' },
+                    h('span', { className: 'dbc-builder-label', style: { flex: 'none' } }, 'Python'),
+                    h(
+                      'span',
+                      {
+                        className: 'dbc-muted',
+                        style: { flex: '1 1 auto', minWidth: '0', fontSize: '11px', wordBreak: 'break-all' },
+                        'data-dbc': 'python-info',
+                      },
+                      status && status.pythonReady === false
+                        ? '未找到（将尝试 DSH 自带）'
+                        : status
+                          ? String(status.pythonPath ?? '') +
+                            '（' +
+                            String(status.pythonVersion ?? '未知版本') +
+                            '，' +
+                            ({ configured: '设置指定', env: '环境变量', path: '系统 PATH', bundled: 'DSH 自带' }[status.pythonSource] ?? '未知来源') +
+                            '）'
+                          : '检测中…',
+                    ),
+                    h(
+                      'button',
+                      {
+                        className: 'dbc-btn sm',
+                        style: { flex: 'none' },
+                        disabled: installing,
+                        'data-dbc': 'settings-install-drivers',
+                        onClick: installDrivers,
+                      },
+                      installing ? '安装中…' : '安装驱动',
+                    ),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dbc-row', style: { flexWrap: 'nowrap' }, 'data-dbc': 'auto-install' },
+                    h('span', { className: 'dbc-builder-label', style: { flex: 'none' } }, '自动安装'),
+                    h('input', {
+                      type: 'checkbox',
+                      checked: !status || status.autoInstallDrivers !== false,
+                      onChange: (e) => saveAutoInstallDrivers(e.target.checked),
+                    }),
+                    h(
+                      'span',
+                      { className: 'dbc-muted', style: { fontSize: '11px' } },
+                      '缺驱动时自动安装（首次使用需联网）',
+                    ),
+                  ),
+                  h(
+                    'div',
                     { className: 'dbc-row', style: { flexWrap: 'nowrap' } },
                     h('span', { className: 'dbc-builder-label', style: { flex: 'none' } }, '常驻连接'),
                     h('input', {
@@ -7425,6 +7608,123 @@
             )
         }
 
+        // 驱动 / Python 状态条：数据浏览与 SQL 控制台共用顶部区域
+        // 测试钩子：data-dbc="drivers-warning"（缺少驱动）、data-dbc="install-log"（失败日志）
+        const missingDrivers = status && Array.isArray(status.pythonDriversMissing) ? status.pythonDriversMissing : []
+        const bundledVersion =
+          (status && status.bundledPython && status.bundledPython.version) || (status && status.pythonVersion) || '未知'
+        const driverNotices = []
+        if (status && status.pythonReady === false) {
+          driverNotices.push(
+            h(
+              'div',
+              { key: 'python-missing', className: 'dbc-notice error', 'data-dbc': 'drivers-error' },
+              h(
+                'span',
+                { className: 'dbc-notice-text' },
+                status.bundledPython
+                  ? '没有可用的 Python：将使用 DSH 自带的 Python（版本 ' + bundledVersion + '）。'
+                  : '没有找到可用的 Python 解释器。插件会自动使用 DSH 自带的 Python；若仍失败，请在插件「设置」里指定解释器路径。',
+              ),
+            ),
+          )
+        }
+        if (status && status.pythonBundledOnly === true) {
+          driverNotices.push(
+            h(
+              'div',
+              { key: 'python-bundled', className: 'dbc-notice info', 'data-dbc': 'drivers-info' },
+              h('span', { className: 'dbc-notice-text' }, '正在使用 DSH 自带的 Python（版本 ' + bundledVersion + '）。'),
+            ),
+          )
+        }
+        if (installing) {
+          const libDir = status && status.driverLibDir ? String(status.driverLibDir) : ''
+          driverNotices.push(
+            h(
+              'div',
+              { key: 'drivers-installing', className: 'dbc-notice info', 'data-dbc': 'drivers-installing' },
+              h('span', { className: 'dbc-notice-text' }, '正在安装数据库驱动（首次使用需联网，约 1-2 分钟）…'),
+              libDir
+                ? h(
+                    'span',
+                    {
+                      className: 'dbc-muted',
+                      style: { fontSize: '11px', wordBreak: 'break-all' },
+                      'data-dbc': 'driver-lib-dir',
+                    },
+                    '安装目录：' + libDir,
+                  )
+                : null,
+            ),
+          )
+        }
+        if (missingDrivers.length > 0) {
+          driverNotices.push(
+            h(
+              'div',
+              { key: 'drivers-missing', className: 'dbc-notice warn', 'data-dbc': 'drivers-warning' },
+              h(
+                'span',
+                { className: 'dbc-notice-text' },
+                '缺少数据库驱动：' + missingDrivers.join('、') + '。首次使用需联网，点右侧「安装驱动」自动装。',
+              ),
+              h(
+                'button',
+                {
+                  className: 'dbc-btn sm',
+                  style: { flex: 'none' },
+                  disabled: installing,
+                  'data-dbc': 'install-drivers-btn',
+                  onClick: installDrivers,
+                },
+                installing ? '安装中…' : '安装驱动',
+              ),
+            ),
+          )
+        }
+        if (installNotice) {
+          driverNotices.push(
+            h(
+              'div',
+              {
+                key: 'install-result',
+                className: 'dbc-notice ' + (installNotice.kind === 'ok' ? 'ok' : 'error'),
+                'data-dbc': installNotice.kind === 'ok' ? 'install-success' : 'install-error',
+              },
+              h('span', { className: 'dbc-notice-text' }, installNotice.text),
+              h(
+                'button',
+                {
+                  className: 'dbc-notice-x',
+                  title: '关闭这条提示',
+                  'aria-label': '关闭提示',
+                  onClick: () => setInstallNotice(null),
+                },
+                '✕',
+              ),
+            ),
+          )
+          if (typeof installNotice.tail === 'string') {
+            driverNotices.push(
+              h(
+                'details',
+                { key: 'install-log-wrap', className: 'dbc-install-log', open: true },
+                h('summary', { className: 'dbc-muted', style: { fontSize: '11px', cursor: 'pointer' } }, '安装日志（末尾 800 字符）'),
+                h(
+                  'pre',
+                  {
+                    className: 'dbc-mono',
+                    'data-dbc': 'install-log',
+                    style: { whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: '220px', overflow: 'auto', margin: '6px 0 0' },
+                  },
+                  installNotice.tail || '（无日志输出）',
+                ),
+              ),
+            )
+          }
+        }
+
         const tabs = [
           ['connections', '连接管理'],
           ['browse', '数据浏览'],
@@ -7487,6 +7787,7 @@
                 ),
               )
             : null,
+          ...driverNotices,
           // 内容区：高度用实测值钉住，内部的 flex:1（结果区 / 数据预览）才能真正撑满
           h(
             'div',

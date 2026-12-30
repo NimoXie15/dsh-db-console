@@ -108,7 +108,9 @@ dsh plugin --profile web add @nimoxie/dsh-ui-tweaks@0.4.2
 
 ### 1. 装驱动
 
-插件本身是纯 JS，**每条连接都靠本机 Python 去连库**。先确定用哪个解释器，再装对应驱动：
+插件本身是纯 JS，**每条连接都靠一个 Python 解释器去连库**。**没装 Python 也能用**：插件会自动找 DSH 自带的 CPython（`$DSH_HOME/dsh-runtimes/*/dependencies/python`），首次连接时自动把驱动装进插件自己的 `$DSH_HOME/db-console/pylib`（不污染 DSH 运行时，升级不会被覆盖）。装驱动时需联网，约 1-2 分钟；面板顶部会显示进度。
+
+自动安装失败、或想自己装时，用面板「设置 → Python」里显示的那个解释器执行：
 
 ```powershell
 python -m pip install oracledb            # Oracle
@@ -117,13 +119,18 @@ python -m pip install "psycopg[binary]"   # PostgreSQL
 python -m pip install dmPython            # 达梦 DM
 ```
 
+```powershell
+# 装到插件自己的 pylib（等价于插件自动安装的方式）
+python -m pip install --target "$env:DSH_HOME\db-console\pylib" oracledb pymysql "psycopg[binary]" dmPython sqlglot
+```
+
 ### 2. 指定解释器（可选）
 
 插件按这个顺序找 Python，找到第一个能真跑起来的就用：
 
-`settings.pythonPath` → `DSH_DB_CONSOLE_PYTHON` → `DSH_PYTHON` → `PATH` 里的 `python` / `python3` → Windows 的 `py` 启动器
+`settings.pythonPath` → `DSH_DB_CONSOLE_PYTHON` → `DSH_PYTHON` → `PATH` 里的 `python` / `python3` → Windows 的 `py` 启动器 → **DSH 自带运行时**
 
-候选会真跑一次验证（WindowsApps 下的 `python.exe` 只是应用商店别名，会被跳过）。**一般留空即可**；要固定就写 `$DSH_HOME/db-console/settings.json` 的 `pythonPath`，或设环境变量。
+候选会真跑一次验证（WindowsApps 下的 `python.exe` 只是应用商店别名，会被跳过）。**一般留空即可**；要固定就写 `$DSH_HOME/db-console/settings.json` 的 `pythonPath`，或设环境变量。`/dsh-db-console/api/status` 的 `pythonSource` 会告诉你当前用的是哪一档（`configured` / `env` / `path` / `bundled`）。
 
 ### 3. 挂到 profile
 
@@ -154,9 +161,10 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 | `$DSH_HOME/db-console/tree.json` | 分组树与排序 |
 | `$DSH_HOME/db-console/secrets.json` | 密码（键为 `db-console/<连接id>`） |
 | `$DSH_HOME/db-console/modes.json` | 每条连接的 `ro/confirm/rw` 覆盖层 |
-| `$DSH_HOME/db-console/settings.json` | `pythonPath`、`scriptsDir`、`writePolicy`、`lockTimeoutSeconds`、`keepAliveEnabled` |
+| `$DSH_HOME/db-console/settings.json` | `pythonPath`、`scriptsDir`、`writePolicy`、`lockTimeoutSeconds`、`keepAliveEnabled`、`autoInstallDrivers` |
 | `$DSH_HOME/db-console/keepalive.json` | 每条连接的常驻覆盖：`always` / `never` / `auto` |
 | `$DSH_HOME/db-console/scripts/` | `db_run.py` + `dsh_conn.py` 运行副本 |
+| `$DSH_HOME/db-console/pylib/` | 插件自己的 Python 驱动目录（`pip --target` 装在这里，通过 `PYTHONPATH` 生效） |
 | `$DSH_HOME/db-console/audit-YYYY-MM-DD.jsonl` | 每次 test / query / execute / 事务执行 / 连接与分组变更；按天切分、保留 90 天。旧版单文件 `audit.jsonl` 仍可读 |
 | 浏览器 localStorage `dsh-db-console.*` | 界面记忆：页签 / 连接 / 列宽 / 窗口列表 / 分隔条尺寸 / 表单草稿与上次打开的表单（24 小时后草稿失效） |
 
@@ -169,7 +177,11 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 把解释器加进 `PATH`，或写 `settings.json` 的 `pythonPath`，或设 `DSH_DB_CONSOLE_PYTHON`。
 
 **提示缺少 Python 驱动**
-按提示 `pip install` 到**同一个解释器**。`/dsh-db-console/api/status` 的 `pythonDrivers` / `pythonDriversMissing` 能看出装了哪些。
+插件会**自动后台安装**（首次连接触发一次，需联网）；安装期间查询会被拒并提示「正在安装」。面板顶部「安装驱动」按钮可随时重装，设置里「缺驱动时自动安装」可关掉自动行为。
+驱动装在 `$DSH_HOME/db-console/pylib`（通过 `PYTHONPATH` 生效）。`/dsh-db-console/api/status` 的 `pythonDrivers` / `pythonDriversMissing` / `driverLibDir` / `driversInstalling` 能看出装了哪些、装在哪、是否在装。
+
+**达梦连接报 `[CODE:-70089] 加密模块加载失败`**
+dmPython 的 wheel 把 OpenSSL 依赖放在 `site-packages/dmssl`，达梦客户端还要 `libeay32.dll` 先于 `ssleay32.dll` 就位。插件在 import / 连接达梦前会自动注册这些目录、把它们加进 `PATH` 并按顺序预载 DLL；仍是这个错时，按提示 `pip install --force-reinstall dmPython` 重装驱动（版本与 Python 位数必须匹配）。
 
 **连接报 `DPY-3010`（或 `DPY-6005`）**
 库太老：`python-oracledb` 的 thin 模式只支持 Oracle 12.1 及以上，11.2 及更早必须用 thick 模式。

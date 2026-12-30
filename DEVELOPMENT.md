@@ -113,7 +113,11 @@ ctx.slots.inject('sidebar.right.pane.tab.title', () =>
 
 - 每个连接脚本只保留参数与 `CONFIG`，末尾一行 `serve(CONFIG)`；协议、命令行、执行器定位都在 `dsh_conn.py`。
 - host 通过 `spawn(python, [script])` 执行，stdin 送 JSON，stdout 取最后一行 JSON。
-- 解释器探测在 `resolvePython()`：`settings.pythonPath` → 环境变量 → `PATH` → `py` 启动器；候选必须真跑一次，命中后缓存。
+- 解释器探测在 `resolvePython()`：`settings.pythonPath` → 环境变量 → `PATH` → `py` 启动器 → **DSH 自带运行时**（`bundledPythonCandidates()` 扫 `$DSH_HOME/dsh-runtimes/*` 与安装目录 `resources/runtime/*`、`runtime/*`）；候选必须真跑一次，命中后缓存（缓存 key 含相关 env，换 PATH 不会命中旧值）。`source` 标 `configured/env/path/bundled`，`/status` 会报。
+- 缺驱动的闸门在 `driverGateFor(kind, connId)`：`executeRequest` / `runOnConnection` / `runScriptOnConnection` / `executeScriptRequest` 四条入口都在最前面过它，缺当前库种驱动就直接返回 `code:-3`，**不 spawn python**；`ensureDrivers()` 首次会后台触发一次 `startInstallDrivers()`（`autoInstallTried` 保证进程内只一次）。
+- 驱动装到插件自己的 `driverLibDir()`（`$DSH_HOME/db-console/pylib`，`pip install --target`），通过 `pythonPathWith()` 拼 `PYTHONPATH` 传给短命进程、worker 和驱动探测；绝不写 DSH 自带运行时的 site-packages（升级会被覆盖）。目录建不出来才退回解释器默认位置。
+- `db_run.py` 里所有第三方 import 都走 `_require(module, pip_name, kind)`，缺库时抛中文提示（模块名、对应库种、`sys.executable -m pip install ...`）。
+- **达梦 DLL**：`_prepare_dm_runtime()` 在 import/connect dmPython 前注册 `site-packages` 与 `dmssl`（`os.add_dll_directory` + prepend `PATH`）并按 `libeay32 → ssleay32 → msvcr100 → msvcp100` 预载；`_dm_connect()` 遇到 `-70089/加密模块/encrypt` 会强制重跑一次准备并**只重试 connect 一次**（不重放已发出的 SQL），仍失败抛带 DLL 诊断的中文提示。新增达梦入口时别绕过 `_dm_connect()`。
 - 缺驱动的错误由 `scriptFailure()` 翻译成「装什么」的人话。
 - **Oracle thick 模式**：`python-oracledb` 的 thin 只支持 12.1 及以上，11.2 及更早只能在连上之前调 `init_oracle_client(lib_dir)`。`db_run.py` 的 `_oracle_connect()` 统一处理：连接 `thick_lib`（宿主会回退到 `settings.oracleClient`）→ `DSH_DB_CONSOLE_ORACLE_CLIENT` → PATH 里带 `oci.dll` / `libclntsh` 的目录 → 插件 ASCII junction 缓存；thin 报 `DPY-3010` 时自动切 thick 重连一次，仍失败就抛人话提示。宿主 `oracleClientCandidates()` 还会扫已配置连接、全局设置和 junction 缓存给表单/自动填入；worker 用环境变量继承全局设置。新增 Oracle 连接入口时别绕过它。
 
