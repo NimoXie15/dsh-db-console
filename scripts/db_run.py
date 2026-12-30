@@ -315,6 +315,236 @@ def fail(message):
     sys.exit(0)
 
 
+# ---------------------------------------------------------------- 驱动加载与达梦运行前准备
+
+
+# import 失败统一提示：模块名 → pip 安装名（psycopg 的二进制包要写 extras）
+_DRIVER_PIP_NAMES = {
+    "oracledb": "oracledb",
+    "pymysql": "pymysql",
+    "psycopg": "psycopg[binary]",
+    "dmPython": "dmPython",
+    "sqlglot": "sqlglot",
+}
+
+
+def _require(module, pip_name=None, kind=None):
+    """导入第三方驱动；缺库时抛中文可读提示（宿主/用户照提示安装）。
+
+    只包 ModuleNotFoundError：驱动内部其它错误（连接失败、DLL 加载失败等）原样抛出。
+    """
+    import importlib
+
+    try:
+        return importlib.import_module(module)
+    except ModuleNotFoundError as error:
+        pip_name = pip_name or _DRIVER_PIP_NAMES.get(module, module)
+        kind = kind or module
+        raise RuntimeError(
+            "缺少数据库驱动：%s（对应 %s 连接）。在插件「设置」里点「安装驱动」，或手动执行：%s -m pip install %s"
+            % (module, kind, sys.executable, pip_name)
+        ) from error
+
+
+# 达梦 dmPython（delvewheel 打包）把依赖 DLL 平铺在 site-packages，OpenSSL 相关 DLL 在
+# site-packages/dmssl。达梦官方解法就是把这些目录放进 DLL 搜索路径，所以在 import /
+# connect dmPython 之前注册目录、prepend PATH 并按依赖顺序预载 DLL。
+_DM_DLLS = ("libeay32.dll", "ssleay32.dll", "msvcr100.dll", "msvcp100.dll")
+_DM_CRYPTO_ERROR_RE = re.compile(r"-70089|加密模块|encrypt", re.IGNORECASE)
+_DM_RUNTIME_DIAG = None
+_DM_DLL_DIR_HANDLES = []  # os.add_dll_directory 的 cookie 必须保住，否则目录会被移除
+
+
+def _dm_site_dirs():
+    """定位 dmPython 所在 site-packages 与同级 dmssl 目录，并补外部达梦客户端目录。"""
+    import importlib.util
+
+    try:
+        spec = importlib.util.find_spec("dmPython")
+    except Exception:  # noqa: BLE001 - 包损坏时按未找到处理，交由 _require 报缺驱动
+        spec = None
+    dirs = []
+    if spec is not None:
+        locations = list(getattr(spec, "submodule_search_locations", None) or [])
+        origin = getattr(spec, "origin", None)
+        site_dir = None
+        if locations:
+            # dmPython 是包：包目录的父目录就是 site-packages
+            site_dir = os.path.dirname(os.path.abspath(locations[0]))
+        elif origin and origin not in ("built-in", "frozen"):
+            # Windows wheel 实际是单文件扩展模块：site-packages/dmPython.cp38-win_amd64.pyd
+            site_dir = os.path.dirname(os.path.abspath(origin))
+        dmssl_dir = os.path.join(site_dir, "dmssl") if site_dir else ""
+        if site_dir and os.path.exists(site_dir):
+            dirs.append(site_dir)
+        if dmssl_dir and os.path.exists(dmssl_dir):
+            dirs.append(dmssl_dir)
+
+    # 外部达梦客户端目录：只在含 dmdpi.dll 时收录，排在 wheel 自身目录之后（只补缺）
+    try:
+        roots = [
+            str(os.environ.get("DSH_DB_CONSOLE_DM_CLIENT") or "").strip(),
+            str(os.environ.get("DM_HOME") or "").strip(),
+            str(os.environ.get("DAMENG_HOME") or "").strip(),
+        ]
+        candidates = []
+        for root in roots:
+            if not root:
+                continue
+            candidates.extend([
+                root,
+                os.path.join(root, "bin"),
+                os.path.join(root, "drivers"),
+                os.path.join(root, "drivers", "dpi"),
+                os.path.join(root, "dmclient"),
+                os.path.join(root, "client"),
+                os.path.join(root, "client", "bin"),
+            ])
+        seen = {os.path.normcase(os.path.normpath(d)) for d in dirs}
+        for candidate in candidates:
+            try:
+                key = os.path.normcase(os.path.normpath(candidate))
+                if key in seen or not os.path.isdir(candidate):
+                    continue
+                if not any(name.lower() == "dmdpi.dll" for name in os.listdir(candidate)):
+                    continue
+            except Exception:  # noqa: BLE001 - 单个目录读失败跳过
+                continue
+            seen.add(key)
+            dirs.append(candidate)
+    except Exception:  # noqa: BLE001 - 诊断辅助，读目录失败不影响主流程
+        pass
+    return dirs
+
+
+def _prepare_dm_runtime(force=False):
+    """达梦运行前准备：注册 DLL 目录、prepend PATH、按顺序预载 OpenSSL/CRT DLL。
+
+    幂等：默认只执行一次并返回缓存的诊断；force=True 强制重新注册并预载（-70089 重试用）。
+    非 Windows 直接返回空诊断（达梦在 Linux 上另有机制）。
+    返回 {"dirs": [...], "preloaded": [...], "failed": [...], "missing": [...], "sources": {...}}。
+    """
+    global _DM_RUNTIME_DIAG
+    if os.name != "nt":
+        return {"dirs": [], "preloaded": [], "failed": [], "missing": [], "sources": {}}
+    if _DM_RUNTIME_DIAG is not None and not force:
+        return _DM_RUNTIME_DIAG
+
+    dirs = _dm_site_dirs()
+    diag = {"dirs": [], "preloaded": [], "failed": []}
+
+    add_dll_directory = getattr(os, "add_dll_directory", None)
+    current_parts = [p for p in str(os.environ.get("PATH") or "").split(os.pathsep) if p]
+    seen = {os.path.normcase(os.path.normpath(p)) for p in current_parts}
+    prepend = []
+    for directory in dirs:
+        if add_dll_directory is not None:
+            try:
+                _DM_DLL_DIR_HANDLES.append(add_dll_directory(directory))
+            except (AttributeError, OSError):
+                pass
+        if directory not in diag["dirs"]:
+            diag["dirs"].append(directory)
+        key = os.path.normcase(os.path.normpath(directory))
+        if key not in seen:
+            prepend.append(directory)
+            seen.add(key)
+    if prepend:
+        os.environ["PATH"] = os.pathsep.join(prepend + current_parts)
+
+    # 按顺序预载：libeay32 必须先于 ssleay32（否则后者报 ERROR_PROC_NOT_FOUND=127）
+    import ctypes
+
+    for name in _DM_DLLS:
+        candidate = name
+        for directory in dirs:
+            path = os.path.join(directory, name)
+            if os.path.exists(path):
+                candidate = path
+                break
+        try:
+            ctypes.WinDLL(candidate)
+            diag["preloaded"].append(name)
+        except Exception as error:  # noqa: BLE001 - 32/64 位不匹配/缺文件/缺导出：记录但不中断
+            diag["failed"].append("%s: %s" % (name, error))
+
+    # 补缺诊断：失败的 DLL 可能只是当时搜索路径没生效，再找一遍重试一次
+    missing = [name for name in _DM_DLLS if name not in diag["preloaded"]]
+    located = {}
+    for name in missing:
+        for directory in dirs:
+            path = os.path.join(directory, name)
+            if not os.path.exists(path):
+                continue
+            located.setdefault(name, directory)
+            try:
+                ctypes.WinDLL(path)
+            except Exception:  # noqa: BLE001 - 仍然失败：留在 failed/missing 里
+                continue
+            if name not in diag["preloaded"]:
+                diag["preloaded"].append(name)
+            diag["failed"] = [item for item in diag["failed"] if not str(item).startswith(name + ":")]
+            break
+    diag["missing"] = [name for name in _DM_DLLS if name not in diag["preloaded"]]
+    # 只记录最终仍缺的 DLL 是在哪个目录里找到的（找不到不记）
+    diag["sources"] = {name: located[name] for name in diag["missing"] if name in located}
+
+    _DM_RUNTIME_DIAG = diag
+    return diag
+
+
+def _is_dm_crypto_error(error):
+    """达梦 -70089 加密模块加载失败（含英文 encrypt 变体）。"""
+    return bool(_DM_CRYPTO_ERROR_RE.search(str(error or "")))
+
+
+def _dm_crypto_message(error, diag, original=None):
+    """-70089 重试仍失败时的人话提示：原始错误 + 安装建议 + DLL 诊断。"""
+    text = str(error or "")
+    original_text = str(original) if original is not None else text
+    lines = [
+        "达梦驱动缺少依赖 DLL（-70089 加密模块加载失败）。",
+        "请确认 dmPython 已正确安装（pip install --force-reinstall dmPython）。",
+        "原始错误：" + original_text,
+    ]
+    if original is not None and text != original_text:
+        lines.append("重试错误：" + text)
+    lines.append("DLL 诊断（已注册目录）：" + ("；".join(diag.get("dirs") or []) or "（无）"))
+    lines.append("已预载 DLL：" + ("、".join(diag.get("preloaded") or []) or "（无）"))
+    lines.append("预载失败的 DLL：" + ("；".join(diag.get("failed") or []) or "（无）"))
+    if "missing" in diag:
+        lines.append("仍缺的 DLL：" + ("、".join(diag.get("missing") or []) or "无"))
+    if diag.get("sources"):
+        lines.append("DLL 来源：" + "；".join("%s=%s" % (name, directory) for name, directory in diag["sources"].items()))
+    return "\n".join(lines)
+
+
+def _dm_connect(config, password):
+    """达梦建连：先做 DLL 准备；-70089 失败时强制重载并只重试 connect 一次。
+
+    重试只包住 connect：已经发出的 SQL 不会重放，写操作不会因重试重复执行。
+    """
+    _prepare_dm_runtime()
+    dmPython = _require("dmPython", "dmPython", str(config.get("kind") or "dm"))
+    kwargs = {
+        "user": config.get("user"),
+        "password": password,
+        "server": config.get("host"),
+        "port": int(config.get("port") or 5236),
+    }
+    try:
+        return dmPython.connect(**kwargs)
+    except Exception as error:  # noqa: BLE001 - 只对加密模块错误做一次重试
+        if not _is_dm_crypto_error(error):
+            raise
+        first_error = error
+    diag = _prepare_dm_runtime(force=True)
+    try:
+        return dmPython.connect(**kwargs)
+    except Exception as retry_error:  # noqa: BLE001 - 统一转成人话提示
+        raise RuntimeError(_dm_crypto_message(retry_error, diag, original=first_error)) from retry_error
+
+
 # ---------------------------------------------------------------- 各库种实现
 
 
@@ -440,7 +670,7 @@ def _ascii_client_dir(lib_dir):
 
 def _oracle_init_client(lib_dir):
     """初始化 thick 模式；DPI-1047 换成能指导下一步的话。"""
-    import oracledb
+    oracledb = _require("oracledb", "oracledb", "oracle")
 
     target = _ascii_client_dir(lib_dir)
     try:
@@ -475,7 +705,7 @@ def _thin_hint(found=""):
 
 def _oracle_connect(config, password):
     """Oracle 连接：按需切 thick 模式；旧库报 DPY-3010 时自动找一次 Instant Client 再重连。"""
-    import oracledb
+    oracledb = _require("oracledb", "oracledb", "oracle")
 
     dsn = _oracle_dsn(config)
     lib_dir = _oracle_client_dir(config)
@@ -520,7 +750,7 @@ def query_oracle(sql, config, password, read_only=True):
 
 
 def query_postgres(sql, config, password, read_only=True):
-    import psycopg
+    psycopg = _require("psycopg", "psycopg[binary]", "postgres")
 
     connection = psycopg.connect(
         host=config.get("host"),
@@ -556,7 +786,7 @@ def query_postgres(sql, config, password, read_only=True):
 
 def query_mysql(sql, config, password, read_only=True):
     """MySQL 与 MariaDB 共用这个实现（pymysql 同时支持两边）；两个库种在插件里是独立选项。"""
-    import pymysql
+    pymysql = _require("pymysql", "pymysql", "mysql")
 
     connection = pymysql.connect(
         host=config.get("host"),
@@ -582,14 +812,7 @@ def query_mysql(sql, config, password, read_only=True):
 
 
 def query_dm(sql, config, password, read_only=True):
-    import dmPython
-
-    connection = dmPython.connect(
-        user=config.get("user"),
-        password=password,
-        server=config.get("host"),
-        port=int(config.get("port") or 5236),
-    )
+    connection = _dm_connect(config, password)
     try:
         if read_only:
             apply_read_only(connection, "dm")
@@ -637,7 +860,7 @@ def execute_generic(sql, config, password):
         finally:
             connection.close()
     if kind in ("postgres", "postgresql"):
-        import psycopg
+        psycopg = _require("psycopg", "psycopg[binary]", "postgres")
 
         connection = psycopg.connect(
             host=config.get("host"),
@@ -657,7 +880,7 @@ def execute_generic(sql, config, password):
         finally:
             connection.close()
     if kind in ("mysql", "mariadb"):
-        import pymysql
+        pymysql = _require("pymysql", "pymysql", "mysql")
 
         connection = pymysql.connect(
             host=config.get("host"),
@@ -680,14 +903,7 @@ def execute_generic(sql, config, password):
     if kind in ("dm", "dameng"):
         # 达梦：dmPython 默认不自动提交，写入必须显式 commit；出错要 rollback，
         # 否则连接关闭时的行为取决于服务器配置，可能留下悬空事务。
-        import dmPython
-
-        connection = dmPython.connect(
-            user=config.get("user"),
-            password=password,
-            server=config.get("host"),
-            port=int(config.get("port") or 5236),
-        )
+        connection = _dm_connect(config, password)
         try:
             apply_lock_timeout(connection, "dm")
             cursor = connection.cursor()
@@ -740,7 +956,7 @@ def _connect(kind, config, password):
     if kind == "oracle":
         return _oracle_connect(config, password)
     if kind in ("postgres", "postgresql"):
-        import psycopg
+        psycopg = _require("psycopg", "psycopg[binary]", "postgres")
 
         return psycopg.connect(
             host=config.get("host"),
@@ -751,7 +967,7 @@ def _connect(kind, config, password):
             connect_timeout=20,
         )
     if kind in ("mysql", "mariadb"):
-        import pymysql
+        pymysql = _require("pymysql", "pymysql", "mysql")
 
         return pymysql.connect(
             host=config.get("host"),
@@ -763,14 +979,7 @@ def _connect(kind, config, password):
             charset="utf8mb4",
         )
     if kind in ("dm", "dameng"):
-        import dmPython
-
-        return dmPython.connect(
-            user=config.get("user"),
-            password=password,
-            server=config.get("host"),
-            port=int(config.get("port") or 5236),
-        )
+        return _dm_connect(config, password)
     raise ValueError("暂不支持的库种：" + str(kind))
 
 
