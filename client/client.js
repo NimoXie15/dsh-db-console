@@ -4381,6 +4381,57 @@
         /** 设置浮层的位置（点齿轮时按按钮位置算） */
         const [settingsPos, setSettingsPos] = useState({ top: 120, left: 60 })
         const settingsRef = useRef(null)
+        // 达梦客户端扫描 / 导入：dmClients 为 null 表示还没扫过
+        const [dmClients, setDmClients] = useState(null)
+        const [dmClientsBusy, setDmClientsBusy] = useState(false)
+        const [dmClientsBits, setDmClientsBits] = useState(null)
+        const [dmClientsError, setDmClientsError] = useState('')
+        const [dmImporting, setDmImporting] = useState('')
+        const [dmImportMsg, setDmImportMsg] = useState(null)
+        const scanDmClients = useCallback(async () => {
+          setDmClientsBusy(true)
+          setDmClientsError('')
+          try {
+            const res = await callApi('/dm-clients', undefined, workspace)
+            if (res && res.ok) {
+              setDmClients(Array.isArray(res.clients) ? res.clients : [])
+              setDmClientsBits(typeof res.pythonBits === 'number' ? res.pythonBits : null)
+            } else {
+              setDmClientsError((res && res.error) || '扫描达梦客户端失败')
+            }
+          } catch (e) {
+            setDmClientsError(e instanceof Error ? e.message : String(e))
+          } finally {
+            setDmClientsBusy(false)
+          }
+        }, [workspace])
+        // 只在设置打开时扫描，避免首屏无谓 IO
+        useEffect(() => {
+          if (!showSettings) return
+          if (dmClients === null) scanDmClients()
+        }, [showSettings, dmClients, scanDmClients])
+        /** 导入选中的达梦客户端 DLL（只复制到插件目录，不碰源目录）。 */
+        const importDmClient = async (client) => {
+          if (dmImporting) return
+          setDmImporting(client.path)
+          setDmImportMsg(null)
+          try {
+            const res = await callApi('/dm-client/import', { path: client.path }, workspace)
+            if (res && res.ok) {
+              const copied = Array.isArray(res.copied) ? res.copied.length : 0
+              setDmImportMsg({
+                kind: 'ok',
+                text: '已导入 ' + copied + ' 个 DLL 到 ' + String(res.target ?? '') + '，请重连达梦连接验证。',
+              })
+            } else {
+              setDmImportMsg({ kind: 'error', text: (res && res.error) || '导入达梦客户端失败' })
+            }
+          } catch (e) {
+            setDmImportMsg({ kind: 'error', text: e instanceof Error ? e.message : String(e) })
+          } finally {
+            setDmImporting('')
+          }
+        }
         /** 设置浮层内的浮动滚动条：{top,height}，null = 不显示 */
         const [popBar, setPopBar] = useState(null)
         const syncPopBar = useCallback(() => {
@@ -6719,6 +6770,109 @@
                         onClick: installDrivers,
                       },
                       installing ? '安装中…' : '安装驱动',
+                    ),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dbc-row', style: { flexWrap: 'wrap' }, 'data-dbc': 'dm-client' },
+                    h('span', { className: 'dbc-builder-label', style: { flex: 'none' } }, '达梦客户端'),
+                    h(
+                      'button',
+                      {
+                        className: 'dbc-btn sm',
+                        style: { flex: 'none' },
+                        disabled: dmClientsBusy,
+                        'data-dbc': 'dm-client-refresh',
+                        onClick: () => scanDmClients(),
+                      },
+                      dmClientsBusy ? '扫描中…' : '刷新',
+                    ),
+                    h(
+                      'div',
+                      { style: { flex: '1 1 100%', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '4px' } },
+                      dmClientsBusy || (dmClients === null && dmClientsError === '')
+                        ? h('span', { className: 'dbc-muted', style: { fontSize: '11px' } }, '扫描中…')
+                        : dmClientsError !== ''
+                          ? h(
+                              'span',
+                              { className: 'dbc-muted', style: { fontSize: '11px', color: 'var(--dbc-danger)' }, 'data-dbc': 'dm-client-error' },
+                              '扫描失败：' + dmClientsError,
+                            )
+                          : dmClients.length === 0
+                            ? [
+                                h('span', { key: 'empty', className: 'dbc-muted', style: { fontSize: '11px' } }, '没有找到达梦客户端目录。'),
+                                h(
+                                  'details',
+                                  { key: 'hint' },
+                                  h('summary', { className: 'dbc-muted', style: { fontSize: '11px', cursor: 'pointer' } }, '怎么找到达梦客户端？'),
+                                  h(
+                                    'div',
+                                    { className: 'dbc-muted', style: { fontSize: '11px', marginTop: '4px', lineHeight: '1.5' } },
+                                    '如果这台机器装了达梦客户端（DM8 安装包里的 Client 组件），把它的 bin 目录加进环境变量 DSH_DB_CONSOLE_DM_CLIENT，或装好后点刷新重扫。' +
+                                      (dmClientsBits === null ? '' : '（当前 Python 为 ' + dmClientsBits + ' 位）'),
+                                  ),
+                                ),
+                              ]
+                            : [
+                                ...dmClients.slice(0, 5).map((client, i) =>
+                                  h(
+                                    'div',
+                                    {
+                                      key: 'dm-' + i,
+                                      className: 'dbc-row',
+                                      style: { flexWrap: 'nowrap', gap: '6px' },
+                                      'data-dbc': 'dm-client-item',
+                                    },
+                                    h(
+                                      'span',
+                                      {
+                                        className: 'dbc-muted',
+                                        style: { flex: '1 1 auto', minWidth: '0', fontSize: '11px', wordBreak: 'break-all' },
+                                      },
+                                      String(client.path ?? '') +
+                                        ' · ' +
+                                        String(client.bits ?? '?') +
+                                        ' 位 · ' +
+                                        (client.hasSsl === true ? '有' : '无') +
+                                        ' SSL 库',
+                                    ),
+                                    client.usable === true
+                                      ? h(
+                                          'button',
+                                          {
+                                            className: 'dbc-btn sm',
+                                            style: { flex: 'none' },
+                                            disabled: dmImporting !== '',
+                                            'data-dbc': 'dm-client-import-btn',
+                                            onClick: () => importDmClient(client),
+                                          },
+                                          dmImporting === client.path ? '导入中…' : '导入',
+                                        )
+                                      : h(
+                                          'span',
+                                          { className: 'dbc-muted', style: { flex: 'none', fontSize: '11px' } },
+                                          '位数不匹配',
+                                        ),
+                                  ),
+                                ),
+                                dmClients.length > 5
+                                  ? h(
+                                      'span',
+                                      { key: 'more', className: 'dbc-muted', style: { fontSize: '11px' } },
+                                      '还有 ' + (dmClients.length - 5) + ' 个…',
+                                    )
+                                  : null,
+                              ],
+                      dmImportMsg
+                        ? h(
+                            'div',
+                            {
+                              className: 'dbc-notice ' + (dmImportMsg.kind === 'ok' ? 'ok' : 'error'),
+                              'data-dbc': 'dm-client-import-msg',
+                            },
+                            h('span', { className: 'dbc-notice-text' }, dmImportMsg.text),
+                          )
+                        : null,
                     ),
                   ),
                   h(

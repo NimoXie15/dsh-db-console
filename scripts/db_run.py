@@ -356,31 +356,64 @@ _DM_DLL_DIR_HANDLES = []  # os.add_dll_directory 的 cookie 必须保住，否�
 
 
 def _dm_site_dirs():
-    """定位 dmPython 所在 site-packages 与同级 dmssl 目录（存在的才返回）。"""
+    """定位 dmPython 所在 site-packages 与同级 dmssl 目录，并补外部达梦客户端目录。"""
     import importlib.util
 
     try:
         spec = importlib.util.find_spec("dmPython")
     except Exception:  # noqa: BLE001 - 包损坏时按未找到处理，交由 _require 报缺驱动
-        return []
-    if spec is None:
-        return []
-    locations = list(getattr(spec, "submodule_search_locations", None) or [])
-    origin = getattr(spec, "origin", None)
-    if locations:
-        # dmPython 是包：包目录的父目录就是 site-packages
-        site_dir = os.path.dirname(os.path.abspath(locations[0]))
-    elif origin and origin not in ("built-in", "frozen"):
-        # Windows wheel 实际是单文件扩展模块：site-packages/dmPython.cp38-win_amd64.pyd
-        site_dir = os.path.dirname(os.path.abspath(origin))
-    else:
-        return []
-    dmssl_dir = os.path.join(site_dir, "dmssl")
+        spec = None
     dirs = []
-    if site_dir and os.path.exists(site_dir):
-        dirs.append(site_dir)
-    if os.path.exists(dmssl_dir):
-        dirs.append(dmssl_dir)
+    if spec is not None:
+        locations = list(getattr(spec, "submodule_search_locations", None) or [])
+        origin = getattr(spec, "origin", None)
+        site_dir = None
+        if locations:
+            # dmPython 是包：包目录的父目录就是 site-packages
+            site_dir = os.path.dirname(os.path.abspath(locations[0]))
+        elif origin and origin not in ("built-in", "frozen"):
+            # Windows wheel 实际是单文件扩展模块：site-packages/dmPython.cp38-win_amd64.pyd
+            site_dir = os.path.dirname(os.path.abspath(origin))
+        dmssl_dir = os.path.join(site_dir, "dmssl") if site_dir else ""
+        if site_dir and os.path.exists(site_dir):
+            dirs.append(site_dir)
+        if dmssl_dir and os.path.exists(dmssl_dir):
+            dirs.append(dmssl_dir)
+
+    # 外部达梦客户端目录：只在含 dmdpi.dll 时收录，排在 wheel 自身目录之后（只补缺）
+    try:
+        roots = [
+            str(os.environ.get("DSH_DB_CONSOLE_DM_CLIENT") or "").strip(),
+            str(os.environ.get("DM_HOME") or "").strip(),
+            str(os.environ.get("DAMENG_HOME") or "").strip(),
+        ]
+        candidates = []
+        for root in roots:
+            if not root:
+                continue
+            candidates.extend([
+                root,
+                os.path.join(root, "bin"),
+                os.path.join(root, "drivers"),
+                os.path.join(root, "drivers", "dpi"),
+                os.path.join(root, "dmclient"),
+                os.path.join(root, "client"),
+                os.path.join(root, "client", "bin"),
+            ])
+        seen = {os.path.normcase(os.path.normpath(d)) for d in dirs}
+        for candidate in candidates:
+            try:
+                key = os.path.normcase(os.path.normpath(candidate))
+                if key in seen or not os.path.isdir(candidate):
+                    continue
+                if not any(name.lower() == "dmdpi.dll" for name in os.listdir(candidate)):
+                    continue
+            except Exception:  # noqa: BLE001 - 单个目录读失败跳过
+                continue
+            seen.add(key)
+            dirs.append(candidate)
+    except Exception:  # noqa: BLE001 - 诊断辅助，读目录失败不影响主流程
+        pass
     return dirs
 
 
@@ -389,11 +422,11 @@ def _prepare_dm_runtime(force=False):
 
     幂等：默认只执行一次并返回缓存的诊断；force=True 强制重新注册并预载（-70089 重试用）。
     非 Windows 直接返回空诊断（达梦在 Linux 上另有机制）。
-    返回 {"dirs": [...], "preloaded": [...], "failed": [...]}。
+    返回 {"dirs": [...], "preloaded": [...], "failed": [...], "missing": [...], "sources": {...}}。
     """
     global _DM_RUNTIME_DIAG
     if os.name != "nt":
-        return {"dirs": [], "preloaded": [], "failed": []}
+        return {"dirs": [], "preloaded": [], "failed": [], "missing": [], "sources": {}}
     if _DM_RUNTIME_DIAG is not None and not force:
         return _DM_RUNTIME_DIAG
 
@@ -435,6 +468,27 @@ def _prepare_dm_runtime(force=False):
         except Exception as error:  # noqa: BLE001 - 32/64 位不匹配/缺文件/缺导出：记录但不中断
             diag["failed"].append("%s: %s" % (name, error))
 
+    # 补缺诊断：失败的 DLL 可能只是当时搜索路径没生效，再找一遍重试一次
+    missing = [name for name in _DM_DLLS if name not in diag["preloaded"]]
+    located = {}
+    for name in missing:
+        for directory in dirs:
+            path = os.path.join(directory, name)
+            if not os.path.exists(path):
+                continue
+            located.setdefault(name, directory)
+            try:
+                ctypes.WinDLL(path)
+            except Exception:  # noqa: BLE001 - 仍然失败：留在 failed/missing 里
+                continue
+            if name not in diag["preloaded"]:
+                diag["preloaded"].append(name)
+            diag["failed"] = [item for item in diag["failed"] if not str(item).startswith(name + ":")]
+            break
+    diag["missing"] = [name for name in _DM_DLLS if name not in diag["preloaded"]]
+    # 只记录最终仍缺的 DLL 是在哪个目录里找到的（找不到不记）
+    diag["sources"] = {name: located[name] for name in diag["missing"] if name in located}
+
     _DM_RUNTIME_DIAG = diag
     return diag
 
@@ -458,6 +512,10 @@ def _dm_crypto_message(error, diag, original=None):
     lines.append("DLL 诊断（已注册目录）：" + ("；".join(diag.get("dirs") or []) or "（无）"))
     lines.append("已预载 DLL：" + ("、".join(diag.get("preloaded") or []) or "（无）"))
     lines.append("预载失败的 DLL：" + ("；".join(diag.get("failed") or []) or "（无）"))
+    if "missing" in diag:
+        lines.append("仍缺的 DLL：" + ("、".join(diag.get("missing") or []) or "无"))
+    if diag.get("sources"):
+        lines.append("DLL 来源：" + "；".join("%s=%s" % (name, directory) for name, directory in diag["sources"].items()))
     return "\n".join(lines)
 
 

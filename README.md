@@ -183,6 +183,8 @@ cmd /c mklink /J "$prof\node_modules\@nimoxie\dsh-db-console" $src
 **达梦连接报 `[CODE:-70089] 加密模块加载失败`**
 dmPython 的 wheel 把 OpenSSL 依赖放在 `site-packages/dmssl`，达梦客户端还要 `libeay32.dll` 先于 `ssleay32.dll` 就位。插件在 import / 连接达梦前会自动注册这些目录、把它们加进 `PATH` 并按顺序预载 DLL；仍是这个错时，按提示 `pip install --force-reinstall dmPython` 重装驱动（版本与 Python 位数必须匹配）。
 
+如果这台机器**本来就装了达梦客户端**（DM8 安装包里的 Client 组件）：插件设置里「达梦客户端」一行会只读扫描出这些目录（显示路径、位数、是否含 SSL 库），可用（位数与当前 Python 一致）的条目可以点「导入」——只把该目录里的 `.dll` **复制**到 `$DSH_HOME/db-console/pylib/dmclient`，原目录一个字节都不改、不写注册表。没扫到就按提示自己处理，插件不会去下载或安装任何东西。
+
 **连接报 `DPY-3010`（或 `DPY-6005`）**
 库太老：`python-oracledb` 的 thin 模式只支持 Oracle 12.1 及以上，11.2 及更早必须用 thick 模式。
 先看本机是否已有 Instant Client：插件会自动复用「连接自己的 Instant Client 路径」「面板设置里的 Oracle Client」、
